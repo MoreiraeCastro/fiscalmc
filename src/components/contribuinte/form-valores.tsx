@@ -2,13 +2,15 @@
 
 import { useActionState, useState } from "react";
 import { salvarValores, type EstadoPasso } from "@/app/contribuinte/dps/actions";
-import { CST_PIS_COFINS, CST_SEM_VALOR, MOTIVOS_SUBSTITUICAO, PADRAO_PIS_COFINS, RETENCAO_PIS_COFINS, aliquotaEmPontosBase, centavosParaTexto, debitosPisCofins, mascaraValor, valorEmCentavos, type FederalRascunho, type RegimeFederal } from "@/lib/contribuinte/dps";
+import { CST_PIS_COFINS, CST_SEM_VALOR, MOTIVOS_SUBSTITUICAO, REGIME_ESPECIAL_ISSQN, SUSPENSAO_ISSQN, type IssRascunho, PADRAO_PIS_COFINS, RETENCAO_PIS_COFINS, aliquotaEmPontosBase, centavosParaTexto, debitosPisCofins, mascaraValor, valorEmCentavos, type FederalRascunho, type RegimeFederal } from "@/lib/contribuinte/dps";
 import { Cartao } from "./portal-shell";
 import { Campo, FaixaValidacao, Leitura, Rodape } from "./campos";
 
-export type PreviaTela = { tributacao: string; retencao: string; aliquota: string; origem: string; aviso?: string } | null;
+export type PreviaTela = { tributacao: string; retencao: string; aliquota: string; aliquotaBp?: number; origem: string; aviso?: string; retencaoPadrao?: "1" | "2" | "3"; regimeEspecialPadrao?: string } | null;
+/** ISSQN da nota: o que já está no rascunho e quem pode reter (tomador identificado, intermediário). */
+export type IssTela = { inicial: IssRascunho | null; temTomador: boolean; temIntermediario: boolean; aliquotaObrigatoria: boolean };
 
-export function FormValores({ rascunhoId, inicial, simples, regime = null, exigeAliquota, previa, substituicao }: { rascunhoId: string; inicial: { valor: string; aliquota: string; fonte: string; descIncond: string; descCond: string; federal: FederalRascunho | null }; simples: boolean; regime?: RegimeFederal; exigeAliquota: boolean; previa: PreviaTela; substituicao?: { motivoCodigo: string; motivo: string } }) {
+export function FormValores({ rascunhoId, inicial, simples, regime = null, exigeAliquota, previa, iss, substituicao }: { rascunhoId: string; iss: IssTela; inicial: { valor: string; aliquota: string; fonte: string; descIncond: string; descCond: string; federal: FederalRascunho | null }; simples: boolean; regime?: RegimeFederal; exigeAliquota: boolean; previa: PreviaTela; substituicao?: { motivoCodigo: string; motivo: string } }) {
   const [estado, enviar, salvando] = useActionState<EstadoPasso, FormData>(salvarValores.bind(null, rascunhoId), { erros: {} });
   const [valor, setValor] = useState(inicial.valor);
   // Campos controlados: o React 19 limpa o formulário depois da action, e a validação não pode apagar o que foi digitado.
@@ -49,14 +51,7 @@ export function FormValores({ rascunhoId, inicial, simples, regime = null, exige
       </div>
     </Cartao>
     {simples ? <div className="pc-aviso">Empresa optante pelo Simples Nacional: o ISSQN é apurado pelo Simples, conforme o regime de apuração da empresa.</div> : null}
-    <Cartao titulo="Tributação municipal (ISSQN)">
-      <div className="pc-grade">
-        <Leitura rotulo="Tributação do ISSQN" valor={previa?.tributacao} largura="terco" />
-        <Leitura rotulo="Há retenção do ISSQN?" valor={previa?.retencao} largura="terco" />
-        {!exigeAliquota ? <Leitura rotulo="Alíquota (%)" valor={previa?.aliquota} largura="terco" /> : null}
-      </div>
-      {previa?.origem && !exigeAliquota ? <p className="pc-nota">Alíquota: {previa.origem}.</p> : null}
-      {previa?.aviso && !exigeAliquota ? <div className="pc-aviso alerta">{previa.aviso}</div> : null}
+    <TributacaoMunicipal previa={previa} iss={iss} exigeAliquota={exigeAliquota} valor={valor} descIncond={descIncond} erros={erros}>
       {exigeAliquota ? <>
         <div className="pc-aviso alerta">Não há de/para municipal para este serviço: confirme a alíquota do ISSQN e a fonte (ex.: lei municipal, consulta à prefeitura). Fica registrado na auditoria.</div>
         <div className="pc-grade">
@@ -68,7 +63,7 @@ export function FormValores({ rascunhoId, inicial, simples, regime = null, exige
           </Campo>
         </div>
       </> : null}
-    </Cartao>
+    </TributacaoMunicipal>
     <TributacaoFederal inicial={inicial.federal} valorServico={valor} descIncond={descIncond} erros={erros} regime={regime} />
     <Rodape voltar={`/contribuinte/dps/${rascunhoId}/servico`}><button className="pc-botao" type="submit" disabled={salvando}>{salvando ? "Salvando…" : "Avançar"}</button></Rodape>
   </form>;
@@ -139,5 +134,80 @@ export function TributacaoFederal({ inicial, valorServico, descIncond, erros, re
       {retencoes}
     </div>
     <p className="pc-nota">Retenções reduzem o líquido. O PIS/COFINS acima, não.</p>
+  </Cartao>;
+}
+
+/**
+ * Tributação municipal como no Emissor Nacional: regime especial, exigibilidade suspensa, retenção (tomador ou intermediário),
+ * benefício municipal e a alíquota / BC / valor do ISSQN. Com retenção, a alíquota pode (Simples: deve) ser informada na nota.
+ */
+function TributacaoMunicipal({ previa, iss, exigeAliquota, valor, descIncond, erros, children }: { previa: PreviaTela; iss: IssTela; exigeAliquota: boolean; valor: string; descIncond: string; erros: Record<string, string>; children: React.ReactNode }) {
+  const ini = iss.inicial;
+  const padrao = ini?.retencao ?? previa?.retencaoPadrao ?? "1";
+  const [retido, setRetido] = useState(padrao !== "1");
+  const [quem, setQuem] = useState<"2" | "3">(padrao === "3" ? "3" : iss.temTomador || !iss.temIntermediario ? "2" : "3");
+  const [aliq, setAliq] = useState(percentual(ini?.aliquotaBp));
+  const [suspensa, setSuspensa] = useState(Boolean(ini?.suspensao));
+  const [tipoSusp, setTipoSusp] = useState<string>(ini?.suspensao?.tipo ?? "");
+  const [processo, setProcesso] = useState(ini?.suspensao?.processo.replace(/^0+(?=\d)/, "") ?? "");
+  const [beneficio, setBeneficio] = useState(Boolean(ini?.beneficio));
+  const [nBM, setNBM] = useState(ini?.beneficio ?? "");
+  const [regime, setRegime] = useState(ini?.regimeEspecial ?? previa?.regimeEspecialPadrao ?? "0");
+  const retencao = retido ? quem : "1";
+  // Prévia: base = valor − desconto incondicionado; alíquota digitada (com retenção) ou a do município.
+  const base = Math.max(0, (valorEmCentavos(valor) ?? 0) - (valorEmCentavos(descIncond) ?? 0));
+  const bpDigitado = retido && aliq.trim() ? aliquotaEmPontosBase(aliq) : null;
+  const bp = bpDigitado ?? previa?.aliquotaBp;
+  const issqn = bp === undefined || bp === null ? null : Math.round((base * bp) / 10000);
+  const simNao = (nome: string, sim: boolean, mudar: (v: boolean) => void, legenda: string, erro?: string) => <fieldset className="pc-opcoes pc-campo inteira">
+    <legend>{legenda}<span className="pc-obrigatorio"> *</span></legend>
+    <label><input type="radio" name={nome} value="0" checked={!sim} onChange={() => mudar(false)} /> Não</label>
+    <label><input type="radio" name={nome} value="1" checked={sim} onChange={() => mudar(true)} /> Sim</label>
+    {erro ? <small className="pc-erro" role="alert">{erro}</small> : null}
+  </fieldset>;
+  return <Cartao titulo="Tributação municipal">
+    <input type="hidden" name="issRetencao" value={retencao} />
+    <div className="pc-grade">
+      <Leitura rotulo="Tributação do ISSQN sobre o serviço prestado" valor={previa?.tributacao} largura="meia" />
+      <Campo rotulo="Regime Especial de Tributação" obrigatorio erro={erros.issRegimeEspecial} id="issRegimeEspecial" largura="meia">
+        <select id="issRegimeEspecial" name="issRegimeEspecial" className="pc-input" value={regime} onChange={(e) => setRegime(e.target.value)}>
+          {Object.entries(REGIME_ESPECIAL_ISSQN).map(([c, r]) => <option key={c} value={c}>{r}</option>)}
+        </select>
+      </Campo>
+      {simNao("issSuspensa", suspensa, setSuspensa, "A exigibilidade do recolhimento do ISSQN devido nesta operação está suspensa?")}
+      {suspensa ? <>
+        <Campo rotulo="Motivo da suspensão" obrigatorio erro={erros.issTipoSuspensao} id="issTipoSuspensao" largura="terco">
+          <select id="issTipoSuspensao" name="issTipoSuspensao" className="pc-input" value={tipoSusp} onChange={(e) => setTipoSusp(e.target.value)}>
+            <option value="">Selecione</option>
+            {Object.entries(SUSPENSAO_ISSQN).map(([c, r]) => <option key={c} value={c}>{r}</option>)}
+          </select>
+        </Campo>
+        <Campo rotulo="Número do processo" obrigatorio erro={erros.issProcesso} id="issProcesso" largura="meia">
+          <input id="issProcesso" name="issProcesso" inputMode="numeric" maxLength={30} value={processo} onChange={(e) => setProcesso(e.target.value.replace(/\D/g, ""))} />
+        </Campo>
+      </> : null}
+      {simNao("issRetido", retido, setRetido, "Há retenção do ISSQN pelo Tomador ou pelo Intermediário?", erros.issRetencao)}
+      {retido ? <Campo rotulo="Retido por" obrigatorio id="issQuem" largura="terco">
+        <select id="issQuem" className="pc-input" value={quem} onChange={(e) => setQuem(e.target.value as "2" | "3")}>
+          <option value="2" disabled={!iss.temTomador}>Tomador{iss.temTomador ? "" : " (sem tomador identificado)"}</option>
+          <option value="3" disabled={!iss.temIntermediario}>Intermediário{iss.temIntermediario ? "" : " (sem intermediário)"}</option>
+        </select>
+      </Campo> : null}
+      {simNao("issBeneficio", beneficio, setBeneficio, "Este serviço prestado está amparado por algum benefício municipal?")}
+      {beneficio ? <Campo rotulo="Número do benefício municipal" obrigatorio erro={erros.issBeneficio} dica="14 dígitos, como cadastrado pelo município no Sistema Nacional." id="issNumeroBeneficio" largura="meia">
+        <input id="issNumeroBeneficio" name="issNumeroBeneficio" inputMode="numeric" maxLength={14} value={nBM} onChange={(e) => setNBM(e.target.value.replace(/\D/g, ""))} />
+      </Campo> : null}
+      {!exigeAliquota ? <>
+        {retido ? <Campo rotulo="Alíquota (%)" obrigatorio={iss.aliquotaObrigatoria} erro={erros.issAliquota} dica={iss.aliquotaObrigatoria ? "Simples Nacional: a alíquota efetiva do ISS na faixa do Simples." : "Em branco, vale a alíquota do município."} id="issAliquota" largura="terco">
+          <input id="issAliquota" name="issAliquota" inputMode="decimal" placeholder={previa?.aliquotaBp !== undefined ? percentual(previa.aliquotaBp) : "Ex.: 2,00"} value={aliq} onChange={(e) => setAliq(e.target.value)} />
+        </Campo> : <Leitura rotulo="Alíquota (%)" valor={previa?.aliquota} largura="terco" />}
+        <Leitura rotulo="BC ISSQN (R$)" valor={centavosParaTexto(base)} largura="terco" />
+        <Leitura rotulo="Valor ISSQN (R$)" valor={issqn === null ? "—" : centavosParaTexto(issqn)} largura="terco" />
+      </> : null}
+    </div>
+    {previa?.origem && !exigeAliquota && !bpDigitado ? <p className="pc-nota">Alíquota: {previa.origem}.</p> : null}
+    {retido && issqn !== null ? <p className="pc-nota">ISSQN retido de R$ {centavosParaTexto(issqn)} sai do valor líquido.</p> : null}
+    {previa?.aviso && !exigeAliquota ? <div className="pc-aviso alerta">{previa.aviso}</div> : null}
+    {children}
   </Cartao>;
 }

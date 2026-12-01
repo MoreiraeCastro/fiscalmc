@@ -8,7 +8,7 @@ import { ibsCbsObrigatorio } from "@/lib/nfse/ibs-cbs";
 import indicadores from "@/lib/contribuinte/indicadores-operacao.json";
 import paises from "@/lib/contribuinte/paises.json";
 import { centavosParaTexto, validarComercioExterior, validarComplemento, validarIbsCbs, validarIntermediario, validarMotivoSubstituicao, validarNovoTomador, validarPessoas, validarServico, validarTomadorExterior, validarValores, type ComercioExteriorRascunho, type ComplementoRascunho, type DadosRascunho, type Erros, type IbsCbsRascunho, type IntermediarioRascunho, type ServicoRascunho, type SubstituicaoRascunho, type TomadorRascunho, type ValoresRascunho } from "@/lib/contribuinte/dps";
-import { modoEmissao, servicosProntos, tomadorPorId, tomadoresSalvos, type TomadorSalvo } from "@/lib/contribuinte/emissao";
+import { dadosEmitente, modoEmissao, servicosProntos, tomadorPorId, tomadoresSalvos, type TomadorSalvo } from "@/lib/contribuinte/emissao";
 import { discoverMunicipalServiceCodes, type MunicipalServiceOption } from "@/lib/nfse/municipal-parameters/discovery";
 import { allNbsCatalog, nbsForLc116, searchNbsCatalog, type NbsCandidate } from "@/lib/organizations/nbs-activity-resolver";
 import { ensureAutomaticService } from "@/lib/services/automatic-service";
@@ -258,13 +258,13 @@ export async function salvarValores(rascunhoId: string, _anterior: EstadoPasso, 
   if (!contexto) return SEM_PERMISSAO;
   const rascunho = await carregarRascunho(contexto.empresa.id, rascunhoId);
   if (!rascunho?.dados.servico) return { erros: {}, mensagem: "Escolha o serviço no passo 2 antes." };
-  const valores = await resolverValores(contexto, formData, { modeloId: rascunho.dados.servico.modeloId, substituicao: rascunho.dados.substituicao });
+  const valores = await resolverValores(contexto, formData, { modeloId: rascunho.dados.servico.modeloId, substituicao: rascunho.dados.substituicao, temTomador: Boolean(rascunho.dados.tomador?.documento && !rascunho.dados.semTomador), temIntermediario: Boolean(rascunho.dados.intermediario) });
   if (!valores.ok) return valores.estado;
   await gravarRascunho({ empresaId: contexto.empresa.id, usuarioId: contexto.usuarioId, id: rascunhoId, passo: 4, dados: valores.dados });
   redirect(`/contribuinte/dps/${rascunhoId}/emitir`);
 }
 
-async function resolverValores(contexto: Contexto, formData: FormData, base: { modeloId: string; substituicao?: SubstituicaoRascunho }): Promise<Resolvido<{ valores: ValoresRascunho; substituicao?: SubstituicaoRascunho }>> {
+async function resolverValores(contexto: Contexto, formData: FormData, base: { modeloId: string; substituicao?: SubstituicaoRascunho; temTomador?: boolean; temIntermediario?: boolean }): Promise<Resolvido<{ valores: ValoresRascunho; substituicao?: SubstituicaoRascunho }>> {
   const servico = (await servicosProntos(contexto.empresa.id)).find((item) => item.id === base.modeloId);
   const exigeAliquota = Boolean(contexto.escritorio && servico?.exigeAliquotaManual);
   const substituicao = base.substituicao;
@@ -272,6 +272,11 @@ async function resolverValores(contexto: Contexto, formData: FormData, base: { m
   const valor = substituicao ? centavosParaTexto(substituicao.valorCentavos) : texto(formData, "valor");
   const valores = validarValores({
     valor, aliquota: texto(formData, "aliquota"), fonte: texto(formData, "fonte"), exigeAliquota, descIncond: texto(formData, "descIncond"), descCond: texto(formData, "descCond"),
+    // Tributação municipal da nota (retenção etc.): só no passo Valores, que manda o campo; a emissão rápida segue o perfil da empresa.
+    ...(formData.has("issRetencao") ? { iss: {
+      entrada: { retencao: texto(formData, "issRetencao"), aliquota: texto(formData, "issAliquota"), suspensa: texto(formData, "issSuspensa"), tipoSuspensao: texto(formData, "issTipoSuspensao"), processo: texto(formData, "issProcesso"), beneficio: texto(formData, "issBeneficio"), numeroBeneficio: texto(formData, "issNumeroBeneficio"), regimeEspecial: texto(formData, "issRegimeEspecial") },
+      temTomador: Boolean(base.temTomador), temIntermediario: Boolean(base.temIntermediario), aliquotaObrigatoria: (await dadosEmitente(contexto.empresa.id)).simples,
+    } } : {}),
     federal: { cst: texto(formData, "cst") || "00", base: texto(formData, "basePisCofins"), pis: texto(formData, "aliqPis"), cofins: texto(formData, "aliqCofins"), retencao: texto(formData, "retencaoPisCofins"), irrf: texto(formData, "irrf"), cs: texto(formData, "cs"), cp: texto(formData, "cp") },
   });
   const motivo = substituicao ? validarMotivoSubstituicao({ codigo: texto(formData, "motivoCodigo"), motivo: texto(formData, "motivo") }) : null;

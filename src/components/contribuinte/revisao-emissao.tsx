@@ -2,7 +2,7 @@ import Link from "next/link";
 import { Aviso, Cartao } from "./portal-shell";
 import { BotaoEmitir } from "./botao-emitir";
 import { SalvarComoFavorito } from "./salvar-favorito";
-import { CST_PIS_COFINS, MODO_PRESTACAO, MOEDAS, MOTIVOS_SUBSTITUICAO, previaValores, RETENCAO_PIS_COFINS, VINCULO_PARTES } from "@/lib/contribuinte/dps";
+import { CST_PIS_COFINS, MODO_PRESTACAO, MOEDAS, MOTIVOS_SUBSTITUICAO, previaValores, REGIME_ESPECIAL_ISSQN, RETENCAO_PIS_COFINS, SUSPENSAO_ISSQN, VINCULO_PARTES } from "@/lib/contribuinte/dps";
 import { extrasDoRascunho } from "@/lib/contribuinte/extras-dps";
 import paises from "@/lib/contribuinte/paises.json";
 import indicadores from "@/lib/contribuinte/indicadores-operacao.json";
@@ -106,6 +106,9 @@ export async function RevisaoEmissao({ rascunho, empresa, escritorio, servicos, 
         {federal && federal.cst !== "00" ? <div><dt>PIS/COFINS</dt><dd>{federal.cst} - {CST_PIS_COFINS[federal.cst as keyof typeof CST_PIS_COFINS]} · retenção: {federal.retencaoPisCofins ? RETENCAO_PIS_COFINS[federal.retencaoPisCofins as keyof typeof RETENCAO_PIS_COFINS] : "—"}</dd></div> : null}
         <div><dt>Tributação do ISSQN</dt><dd>{previa?.tributacao ?? "—"}</dd></div>
         <div><dt>Retenção do ISSQN</dt><dd>{previa?.retencao ?? "—"}</dd></div>
+        {valores.iss?.regimeEspecial && valores.iss.regimeEspecial !== "0" ? <div><dt>Regime especial</dt><dd>{REGIME_ESPECIAL_ISSQN[valores.iss.regimeEspecial] ?? valores.iss.regimeEspecial}</dd></div> : null}
+        {valores.iss?.suspensao ? <div><dt>Exigibilidade suspensa</dt><dd>{SUSPENSAO_ISSQN[valores.iss.suspensao.tipo]} · processo {valores.iss.suspensao.processo.replace(/^0+(?=\d)/, "")}</dd></div> : null}
+        {valores.iss?.beneficio ? <div><dt>Benefício municipal</dt><dd>{valores.iss.beneficio}</dd></div> : null}
         {valores.aliquotaManualBp !== undefined ? <div><dt>Alíquota informada</dt><dd>{aliquotaTexto(valores.aliquotaManualBp)} · fonte: {valores.fonteAliquota}</dd></div> : null}
       </dl>
     </Cartao>

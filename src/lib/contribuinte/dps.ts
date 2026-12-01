@@ -21,7 +21,46 @@ export type TomadorRascunho = { clienteId: string; documento: string | null; nom
 export type ServicoRascunho = { modeloId: string; descricao: string };
 /** Tributação federal da nota: PIS/COFINS (CST "00" = nenhum) e as retenções de IRRF, contribuições sociais e CP. */
 export type FederalRascunho = { cst: string; baseCentavos?: number; pisBp?: number; cofinsBp?: number; retencaoPisCofins?: string; irrfCentavos?: number; csCentavos?: number; cpCentavos?: number };
-export type ValoresRascunho = { valorCentavos: number; aliquotaManualBp?: number; fonteAliquota?: string; descIncondCentavos?: number; descCondCentavos?: number; federal?: FederalRascunho };
+/**
+ * ISSQN escolhido na nota (como no Emissor Nacional): retenção (1 não retido, 2 tomador, 3 intermediário), alíquota informada
+ * pelo emitente (com retenção), exigibilidade suspensa, benefício municipal e regime especial. Sem isso vale o perfil da empresa.
+ */
+export type IssRascunho = { retencao: "1" | "2" | "3"; aliquotaBp?: number; suspensao?: { tipo: "1" | "2"; processo: string }; beneficio?: string; regimeEspecial?: string };
+export type ValoresRascunho = { valorCentavos: number; aliquotaManualBp?: number; fonteAliquota?: string; descIncondCentavos?: number; descCondCentavos?: number; federal?: FederalRascunho; iss?: IssRascunho };
+
+export const REGIME_ESPECIAL_ISSQN: Record<string, string> = { "0": "Nenhum", "1": "Ato Cooperado (Cooperativa)", "2": "Estimativa", "3": "Microempresa Municipal", "4": "Notário ou Registrador", "5": "Profissional Autônomo", "6": "Sociedade de Profissionais", "9": "Outros" };
+export const SUSPENSAO_ISSQN: Record<string, string> = { "1": "Decisão judicial", "2": "Processo administrativo" };
+
+export type EntradaIss = { retencao: string; aliquota: string; suspensa: string; tipoSuspensao: string; processo: string; beneficio: string; numeroBeneficio: string; regimeEspecial: string };
+
+/** ISSQN da nota. ctx: quem pode reter (tomador identificado / intermediário) e se a alíquota é obrigatória com retenção. */
+export function validarIss(e: EntradaIss, ctx: { temTomador: boolean; temIntermediario: boolean; aliquotaObrigatoria: boolean }, erros: Erros): IssRascunho | undefined {
+  const retencao = e.retencao === "1" || e.retencao === "2" || e.retencao === "3" ? e.retencao : null;
+  if (!retencao) { erros.issRetencao = OBRIGATORIO; return undefined; }
+  if (retencao === "2" && !ctx.temTomador) erros.issRetencao = "Para reter pelo tomador, informe o tomador (CPF/CNPJ) no passo Pessoas";
+  if (retencao === "3" && !ctx.temIntermediario) erros.issRetencao = "Para reter pelo intermediário, informe o intermediário no passo Pessoas";
+  const iss: IssRascunho = { retencao };
+  if (retencao !== "1") {
+    const texto = e.aliquota.trim();
+    const bp = texto ? aliquotaEmPontosBase(texto) : null;
+    if (!texto) { if (ctx.aliquotaObrigatoria) erros.issAliquota = OBRIGATORIO; }
+    else if (bp === null || bp <= 0 || bp > 1000) erros.issAliquota = "Alíquota inválida";
+    else iss.aliquotaBp = bp;
+  }
+  if (e.suspensa === "1") {
+    const processo = e.processo.replace(/\D/g, "");
+    if (e.tipoSuspensao !== "1" && e.tipoSuspensao !== "2") erros.issTipoSuspensao = OBRIGATORIO;
+    if (!processo) erros.issProcesso = OBRIGATORIO; else if (processo.length > 30) erros.issProcesso = "Até 30 dígitos";
+    if (!erros.issTipoSuspensao && !erros.issProcesso) iss.suspensao = { tipo: e.tipoSuspensao as "1" | "2", processo: processo.padStart(30, "0") };
+  }
+  if (e.beneficio === "1") {
+    const numero = e.numeroBeneficio.replace(/\D/g, "");
+    if (!numero) erros.issBeneficio = OBRIGATORIO; else if (numero.length !== 14) erros.issBeneficio = "O número do benefício tem 14 dígitos";
+    else iss.beneficio = numero;
+  }
+  if (e.regimeEspecial) { if (!(e.regimeEspecial in REGIME_ESPECIAL_ISSQN)) erros.issRegimeEspecial = "Regime inválido"; else iss.regimeEspecial = e.regimeEspecial; }
+  return iss;
+}
 /** Intermediário no Brasil (CPF/CNPJ); a razão social de CNPJ vem do cartão CNPJ. */
 export type IntermediarioRascunho = { documento: string; nome: string; email?: string };
 /** Grupo "Informações complementares" do passo Serviço. */
@@ -282,7 +321,7 @@ function validarFederal(f: EntradaFederal, valorCentavos: number | null, erros: 
   return federal.cst === "00" && !federal.irrfCentavos && !federal.csCentavos && !federal.cpCentavos ? undefined : federal;
 }
 
-export function validarValores(entrada: { valor: string; aliquota: string; fonte: string; exigeAliquota: boolean; descIncond?: string; descCond?: string; federal?: EntradaFederal }): Validacao<ValoresRascunho> {
+export function validarValores(entrada: { valor: string; aliquota: string; fonte: string; exigeAliquota: boolean; descIncond?: string; descCond?: string; federal?: EntradaFederal; iss?: { entrada: EntradaIss; temTomador: boolean; temIntermediario: boolean; aliquotaObrigatoria: boolean } }): Validacao<ValoresRascunho> {
   const erros: Erros = {};
   const valorCentavos = entrada.valor.trim() ? valorEmCentavos(entrada.valor) : null;
   if (!entrada.valor.trim()) erros.valor = OBRIGATORIO;
@@ -293,6 +332,7 @@ export function validarValores(entrada: { valor: string; aliquota: string; fonte
   if (descCondCentavos === null) erros.descCond = "Valor inválido";
   if (valorCentavos !== null && (descIncondCentavos || descCondCentavos) && (descIncondCentavos ?? 0) + (descCondCentavos ?? 0) >= valorCentavos) erros.descIncond = "Os descontos precisam ser menores que o valor do serviço";
   const federal = entrada.federal ? validarFederal(entrada.federal, valorCentavos, erros) : undefined;
+  const iss = entrada.iss ? validarIss(entrada.iss.entrada, entrada.iss, erros) : undefined;
   let aliquotaManualBp: number | undefined;
   let fonteAliquota: string | undefined;
   if (entrada.exigeAliquota) {
@@ -305,7 +345,7 @@ export function validarValores(entrada: { valor: string; aliquota: string; fonte
     else if (fonteAliquota.length < 3 || fonteAliquota.length > 500) erros.fonte = "Informe de 3 a 500 caracteres";
   }
   if (Object.keys(erros).length || valorCentavos === null) return { ok: false, erros };
-  return { ok: true, valor: { valorCentavos, ...(aliquotaManualBp !== undefined ? { aliquotaManualBp, fonteAliquota } : {}), ...(descIncondCentavos ? { descIncondCentavos } : {}), ...(descCondCentavos ? { descCondCentavos } : {}), ...(federal ? { federal } : {}) } };
+  return { ok: true, valor: { valorCentavos, ...(aliquotaManualBp !== undefined ? { aliquotaManualBp, fonteAliquota } : {}), ...(descIncondCentavos ? { descIncondCentavos } : {}), ...(descCondCentavos ? { descCondCentavos } : {}), ...(federal ? { federal } : {}), ...(iss ? { iss } : {}) } };
 }
 
 /** Até onde o rascunho permite ir: cada passo exige os anteriores completos. */

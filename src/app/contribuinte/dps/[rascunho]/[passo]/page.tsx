@@ -21,7 +21,7 @@ import { Star } from "@/components/icons";
 export const metadata = { title: "Emissão completa" };
 
 function previaParaTela(previa: Previa | null): PreviaTela {
-  return previa ? { tributacao: previa.tributacao, retencao: previa.retencao, aliquota: aliquotaTexto(previa.aliquotaBp), origem: previa.origemAliquota, aviso: previa.aviso } : null;
+  return previa ? { tributacao: previa.tributacao, retencao: previa.retencao, aliquota: aliquotaTexto(previa.aliquotaBp), aliquotaBp: previa.aliquotaBp, origem: previa.origemAliquota, aviso: previa.aviso, retencaoPadrao: previa.retencaoPadrao, regimeEspecialPadrao: previa.regimeEspecialPadrao } : null;
 }
 
 export default async function PassoPage({ params }: { params: Promise<{ rascunho: string; passo: string }> }) {
@@ -91,6 +91,7 @@ export default async function PassoPage({ params }: { params: Promise<{ rascunho
     const [emitente, previa] = await Promise.all([dadosEmitente(empresa.id), previaTributacao(empresa.id, dados)]);
     const exigeAliquota = Boolean(escritorio && servico?.exigeAliquotaManual);
     return <>{cabecalho}<FormValores rascunhoId={rascunhoId!} simples={emitente.simples} regime={regimeFederal(emitente.simples, emitente.regimeTributario)} exigeAliquota={exigeAliquota} previa={previaParaTela(previa)}
+      iss={{ inicial: dados.valores?.iss ?? null, temTomador: Boolean(dados.tomador?.documento && !dados.semTomador), temIntermediario: Boolean(dados.intermediario), aliquotaObrigatoria: emitente.simples }}
       substituicao={subst ? { motivoCodigo: subst.motivoCodigo ?? "", motivo: subst.motivo ?? "" } : undefined}
       inicial={{ valor: dados.valores ? centavosParaTexto(dados.valores.valorCentavos) : "", aliquota: dados.valores?.aliquotaManualBp !== undefined ? (dados.valores.aliquotaManualBp / 100).toFixed(2).replace(".", ",") : "", fonte: dados.valores?.fonteAliquota ?? "", descIncond: dados.valores?.descIncondCentavos ? centavosParaTexto(dados.valores.descIncondCentavos) : "", descCond: dados.valores?.descCondCentavos ? centavosParaTexto(dados.valores.descCondCentavos) : "", federal: dados.valores?.federal ?? null }} /></>;
   }

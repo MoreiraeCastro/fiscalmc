@@ -131,7 +131,7 @@ export async function tomadorPorId(empresaId: string, id: string) {
   return data;
 }
 
-export type Previa = { tributacao: string; retencao: string; retido: boolean; aliquotaBp?: number; origemAliquota: string; aviso?: string };
+export type Previa = { tributacao: string; retencao: string; retido: boolean; aliquotaBp?: number; origemAliquota: string; aviso?: string; /** Do perfil da empresa, para o passo Valores começar igual. */ retencaoPadrao?: "1" | "2" | "3"; regimeEspecialPadrao?: string };
 
 /**
  * Tributação municipal que o motor vai usar, para mostrar nos passos 3 e 4 antes de emitir.
@@ -161,13 +161,17 @@ export async function previaTributacao(empresaId: string, dados: DadosRascunho):
       }),
       new Promise<never>((_, rejeitar) => setTimeout(() => rejeitar(new Error("TIMEOUT")), 10_000)),
     ]);
-    const retido = fiscal.iss.withholdingType !== "1";
+    // O que foi escolhido na nota (passo Valores) vale por cima do perfil.
+    const nota = dados.valores?.iss;
+    const retencao = nota?.retencao ?? fiscal.iss.withholdingType;
+    const aliquotaNota = nota && nota.retencao !== "1" ? nota.aliquotaBp : undefined;
     return {
       tributacao: TRIBUTACAO_ISSQN[fiscal.iss.taxation] ?? fiscal.iss.taxation,
-      retencao: RETENCAO_ISSQN[fiscal.iss.withholdingType] ?? fiscal.iss.withholdingType,
-      retido,
-      aliquotaBp: fiscal.iss.rateBasisPoints ?? fiscal.iss.parametrizedRateBasisPoints,
-      origemAliquota: fiscal.iss.source === "OFFICE_PARAMETER" ? "informada pelo escritório" : fiscal.iss.rateBasisPoints === undefined ? "parâmetros do município (a Receita aplica na emissão)" : "parâmetros do município",
+      retencao: RETENCAO_ISSQN[retencao] ?? retencao,
+      retido: retencao !== "1",
+      aliquotaBp: aliquotaNota ?? fiscal.iss.rateBasisPoints ?? fiscal.iss.parametrizedRateBasisPoints,
+      origemAliquota: aliquotaNota !== undefined ? "informada na nota" : fiscal.iss.source === "OFFICE_PARAMETER" ? "informada pelo escritório" : fiscal.iss.rateBasisPoints === undefined ? "parâmetros do município (a Receita aplica na emissão)" : "parâmetros do município",
+      retencaoPadrao: fiscal.iss.withholdingType, regimeEspecialPadrao: fiscal.dpsConfiguration.regime.special,
     };
   } catch {
     return {

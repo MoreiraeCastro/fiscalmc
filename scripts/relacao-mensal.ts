@@ -1,6 +1,6 @@
 // Rotina mensal (dia 1º e de novo no dia 5): para cada empresa com NFS-e na competência anterior, gera e põe na fila do
 // SharePoint, separado em Emitidas e Recebidas: a Relação completa (Excel), a de Retenções (Relatório), o XML e o PDF de
-// cada nota. Quem sobe é o relacao_sharepoint.py (pasta SETOR FISCAL2/Relação de NFS-e/<Código - Nome>/<AAAA-MM>/...).
+// cada nota. Quem sobe é o relacao_sharepoint.py (pasta SETOR FISCAL/Relação de NFS-e/<Código - Nome>/<AAAA-MM>/...).
 // Só leitura no banco e no ADN; repetir a rodada substitui os arquivos (mesmo nome).
 // Rodar no servidor (pelo relacao-mensal.timer):
 //   node_modules/.bin/tsx --env-file=.env.local --import ./scripts/server-only-shim.mjs scripts/relacao-mensal.ts [AAAA-MM] [--seco] [--cnpj=...]

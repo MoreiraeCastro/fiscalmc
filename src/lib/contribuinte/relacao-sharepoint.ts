@@ -16,7 +16,7 @@ async function limparTemporarios(fila: string) {
 }
 
 /**
- * Cópia de cada Relação de NFS-e para o SharePoint: SETOR FISCAL2\Relação de NFS-e\Código - Empresa\AAAA-MM\<Emitidas|Recebidas>\<Excel|Relatório|XML|PDF>
+ * Cópia de cada Relação de NFS-e para o SharePoint: SETOR FISCAL\Relação de NFS-e\Código - Empresa\AAAA-MM\<Emitidas|Recebidas>\<Excel|Relatório|XML|PDF>
  * (no XML e no PDF, um arquivo por nota, tirados do .zip).
  * O emissor só deixa o arquivo numa fila no servidor; quem sobe é o serviço da base de empresas (relacao_sharepoint.py),
  * que já tem o acesso ao SharePoint e sabe o "Código - Nome" de cada CNPJ. Sem a fila configurada, não faz nada.

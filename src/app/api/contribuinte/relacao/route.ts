@@ -42,7 +42,7 @@ export async function GET(request: Request) {
   await createAdminClient().from("audit_logs").insert({ organization_id: empresa.id, actor_user_id: usuarioId, actor_type: escritorio ? "OFFICE" : "CLIENT", action: "nfse_report_downloaded", entity: "organization", entity_id: empresa.id, safe_metadata: { tipo, modelo, competencia, ate, quantidade } });
   logEvent("info", "NFSE_REPORT", { organizationId: empresa.id, tipo, modelo, competencia, ate, quantidade });
   // A cópia na pasta do SharePoint é por competência: só vai quando o arquivo é de um mês só.
-  if (ate === competencia) await enfileirarRelacao({ cnpj: empresa.cnpj, razaoSocial: empresa.razaoSocial, competencia, nome, formato: arquivos ? modelo : "excel", arquivo });
+  if (ate === competencia) await enfileirarRelacao({ cnpj: empresa.cnpj, razaoSocial: empresa.razaoSocial, competencia, nome, formato: arquivos ? modelo : "excel", tipo, pasta: modelo === "xml" ? "XML" : modelo === "pdf" ? "PDF" : modelo === "retencoes" ? "Relatório" : "Excel", arquivo });
   const ascii = nome.normalize("NFD").replace(/[̀-ͯ]/g, "").replace(/[^\x20-\x7e]/g, "_");
   // Sem cópia: o arquivo já é um Uint8Array só desta resposta.
   return new NextResponse(arquivo as Uint8Array<ArrayBuffer>, {

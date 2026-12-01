@@ -16,13 +16,16 @@ async function limparTemporarios(fila: string) {
 }
 
 /**
- * Cópia de cada Relação de NFS-e baixada para o SharePoint: SETOR FISCAL\Relação de NFS-e\Código - Empresa\<Excel|XML|PDF>\AAAA-MM
+ * Cópia de cada Relação de NFS-e para o SharePoint: SETOR FISCAL2\Relação de NFS-e\Código - Empresa\AAAA-MM\<Emitidas|Recebidas>\<Excel|Relatório|XML|PDF>
  * (no XML e no PDF, um arquivo por nota, tirados do .zip).
  * O emissor só deixa o arquivo numa fila no servidor; quem sobe é o serviço da base de empresas (relacao_sharepoint.py),
  * que já tem o acesso ao SharePoint e sabe o "Código - Nome" de cada CNPJ. Sem a fila configurada, não faz nada.
  * Nunca atrapalha o download: qualquer erro aqui só vai para o log.
  */
-export async function enfileirarRelacao(input: { cnpj: string; razaoSocial: string; competencia: string; nome: string; formato: "excel" | "xml" | "pdf"; arquivo: Buffer | Uint8Array }) {
+/** Pasta do formato dentro de Emitidas/Recebidas: Excel (relação completa ou simples), Relatório (retenções), XML e PDF. */
+export type PastaRelacao = "Excel" | "Relatório" | "XML" | "PDF";
+
+export async function enfileirarRelacao(input: { cnpj: string; razaoSocial: string; competencia: string; nome: string; formato: "excel" | "xml" | "pdf"; tipo?: "emitidas" | "recebidas" | "ambas"; pasta?: PastaRelacao; arquivo: Buffer | Uint8Array }) {
   const fila = process.env.RELACAO_SHAREPOINT_FILA;
   if (!fila) return;
   const pasta = path.resolve(fila);
@@ -33,7 +36,7 @@ export async function enfileirarRelacao(input: { cnpj: string; razaoSocial: stri
     await mkdir(pasta, { recursive: true });
     await limparTemporarios(pasta).catch(() => undefined);
     await writeFile(temp, input.arquivo);
-    await writeFile(path.join(pasta, `${base}.json`), JSON.stringify({ cnpj: input.cnpj, razaoSocial: input.razaoSocial, competencia: input.competencia, nome: input.nome, formato: input.formato }));
+    await writeFile(path.join(pasta, `${base}.json`), JSON.stringify({ cnpj: input.cnpj, razaoSocial: input.razaoSocial, competencia: input.competencia, nome: input.nome, formato: input.formato, ...(input.tipo ? { tipo: input.tipo } : {}), ...(input.pasta ? { pasta: input.pasta } : {}) }));
     // O arquivo só aparece com o nome final (.arquivo) depois de escrito por inteiro: o serviço lê a fila por ele.
     await rename(temp, path.join(pasta, `${base}.arquivo`));
   } catch (error) {

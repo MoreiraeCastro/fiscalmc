@@ -1,0 +1,12 @@
+[Unit]
+Description=Relação de NFS-e do mês anterior (Excel, Relatório, XML e PDF, emitidas e recebidas) para o SharePoint
+After=network-online.target
+
+[Service]
+Type=oneshot
+User=ubuntu
+WorkingDirectory=/home/ubuntu/emissor
+Environment=PATH=/home/ubuntu/.nvm/versions/node/v22.23.2/bin:/usr/bin:/bin
+ExecStart=/usr/bin/flock -n /tmp/relacao-mensal.lock /home/ubuntu/emissor/node_modules/.bin/tsx --env-file=.env.local --import ./scripts/server-only-shim.mjs scripts/relacao-mensal.ts
+Nice=10
+TimeoutStartSec=6h

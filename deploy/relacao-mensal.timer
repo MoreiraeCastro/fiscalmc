@@ -1,0 +1,9 @@
+[Unit]
+Description=Relação de NFS-e mensal: dia 1º e de novo no dia 5 (notas que chegam atrasadas no ADN e cancelamentos), às 6h de Brasília
+
+[Timer]
+OnCalendar=*-*-01,05 09:00:00 UTC
+Persistent=true
+
+[Install]
+WantedBy=timers.target

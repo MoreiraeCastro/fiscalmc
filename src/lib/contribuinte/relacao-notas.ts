@@ -313,16 +313,26 @@ export async function gerarRelacao(input: { empresaId: string; razaoSocial: stri
     style: DATAS.has(titulo) ? { numFmt: "dd/mm/yyyy" } : titulo.includes("(R$)") ? { numFmt: "#,##0.00" } : PERCENTUAIS.has(titulo) ? { numFmt: "0.00" } : {},
   }));
   relacao.getRow(1).font = { bold: true };
-  for (const linha of linhas) relacao.addRow(colunas.map((titulo) => linha.valores[titulo] ?? null));
-  relacao.autoFilter = { from: { row: 1, column: 1 }, to: { row: Math.max(1, linhas.length + 1), column: colunas.length } };
+  // Canceladas e substituídas ficam numa aba à parte: a Relação só tem as notas que valem.
+  const validas = linhas.filter((l) => l.situacao === "Normal");
+  const fora = linhas.filter((l) => l.situacao !== "Normal");
+  for (const linha of validas) relacao.addRow(colunas.map((titulo) => linha.valores[titulo] ?? null));
+  relacao.autoFilter = { from: { row: 1, column: 1 }, to: { row: Math.max(1, validas.length + 1), column: colunas.length } };
+  if (fora.length) {
+    const canceladas = livro.addWorksheet("Canceladas", { views: [{ state: "frozen", ySplit: 1 }] });
+    canceladas.columns = relacao.columns.map((c) => ({ header: c.header as string, key: c.key, width: c.width, style: c.style }));
+    canceladas.getRow(1).font = { bold: true };
+    for (const linha of fora) canceladas.addRow(colunas.map((titulo) => linha.valores[titulo] ?? null));
+    canceladas.autoFilter = { from: { row: 1, column: 1 }, to: { row: fora.length + 1, column: colunas.length } };
+  }
 
   // Linha de total, como na extensão: soma só as notas "Normal" e respeita o filtro do Excel (SUBTOTAL ignora o que está oculto).
-  if (linhas.length) {
-    const ultima = linhas.length + 1;
+  if (validas.length) {
+    const ultima = validas.length + 1;
     const situacao = relacao.getColumn(colunas.indexOf("Situação") + 1).letter;
     const dinheiro = colunas.map((titulo, i) => (titulo.includes("(R$)") ? i + 1 : 0)).filter(Boolean);
     const total = relacao.getRow(ultima + 1);
-    const normais = linhas.filter((l) => l.situacao === "Normal").length;
+    const normais = validas.length;
     total.getCell(dinheiro[0] - 1).value = `TOTAL só normais (${normais} ${normais === 1 ? "nota" : "notas"})`;
     for (const coluna of dinheiro) {
       const letra = relacao.getColumn(coluna).letter;
@@ -391,7 +401,8 @@ const nomeSeguro = (texto: string) => texto.replace(/[\\/:*?"<>|\x00-\x1f]+/g, "
 
 /**
  * Os arquivos das NFS-e da competência num .zip: o XML oficial de cada nota ou o DANFS-e (montado do XML, no leiaute
- * nacional, com a marca de cancelada/substituída). Um arquivo por nota: "<Emitida|Recebida> - <número> - <contraparte>".
+ * nacional, com a marca de cancelada/substituída). Um arquivo por nota: "<Emitida|Recebida> - <número> - <contraparte>";
+ * canceladas e substituídas vão na pasta "Canceladas".
  */
 export async function gerarArquivosNotas(input: { empresaId: string; razaoSocial: string; tipo: TipoEscolha; formato: FormatoArquivos; competencia: string; ate?: string; agora?: Date }) {
   const { de, ate } = intervaloDoPeriodo(input.competencia, input.ate);
@@ -413,6 +424,8 @@ export async function gerarArquivosNotas(input: { empresaId: string; razaoSocial
     if (usados.has(base)) base = `${base} - ${nota.chave.slice(-8)}`;
     usados.add(base);
     // As duas juntas: uma pasta para cada dentro do .zip.
+    // Canceladas e substituídas numa pasta à parte, para não se misturarem com as notas que valem.
+    if (linha && linha.situacao !== "Normal") base = `Canceladas/${base}${linha.situacao === "Substituída" ? " - substituída" : ""}`;
     if (input.tipo === "ambas") base = `${nota.tipo === "emitidas" ? "Emitidas" : "Recebidas"}/${base}`;
     if (input.formato === "xml") {
       zip.file(`${base}.xml`, nota.xml);

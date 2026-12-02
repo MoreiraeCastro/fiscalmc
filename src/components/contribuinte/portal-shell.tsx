@@ -25,7 +25,7 @@ export function PortalShell({ contexto, children }: { contexto: ContextoContribu
         <PortalNav escritorio={escritorio} />
         <div className="pc-perfil">
           {trocar
-            ? <SeletorEmpresa atual={empresa} empresas={empresas.map(({ id, razaoSocial, cnpj, emissaoBloqueada, podeEmitir }) => ({ id, razaoSocial, cnpj, emissaoBloqueada, podeEmitir }))} />
+            ? <SeletorEmpresa atual={empresa} empresas={empresas.map(({ id, razaoSocial, cnpj, emissaoBloqueada, podeEmitir, codigo }) => ({ id, razaoSocial, cnpj, emissaoBloqueada, podeEmitir, codigo }))} />
             : empresa ? <span className="pc-empresa"><span><strong>{empresa.razaoSocial}</strong><small>{formatarDocumento(empresa.cnpj)}</small></span></span> : null}
           <form action={logout}><button type="submit" className="pc-icone" title="Sair com segurança" aria-label="Sair com segurança"><LogOut size={19} aria-hidden /></button></form>
         </div>

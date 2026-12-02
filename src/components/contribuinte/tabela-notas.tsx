@@ -15,6 +15,11 @@ export function SituacaoNota({ status }: { status: string }) {
 /** Nota emitida fora do nosso emissor: abre pela tela de leitura do XML do ADN. */
 const externa = { visualizar: (id: string) => `/contribuinte/notas/emitidas/externa/${id}`, documento: (id: string, tipo: "xml" | "pdf") => apiUrl(`/api/contribuinte/recebidas/${id}/${tipo}`) };
 
+/** Emitida num mês depois da competência: aparece no mês da competência e no da emissão. */
+export function SeloRetroativa() {
+  return <em className="pc-selo alerta" title="Emitida em mês posterior ao da competência">Retroativa</em>;
+}
+
 function SeloExterna() {
   return <em className="pc-selo neutro" title="Emitida fora deste emissor (Emissor Nacional ou outro sistema)">externa</em>;
 }
@@ -30,7 +35,7 @@ export function TabelaNotas({ linhas, municipio, escritorio }: { linhas: NotaLin
         return <tr key={nota.id}>
           <td className="nowrap">{formatarDataHora(nota.geracao)}{nota.teste ? <em className="pc-selo neutro" title="Ambiente de Produção Restrita, sem valor fiscal">teste</em> : null}{nota.externa ? <SeloExterna /> : null}</td>
           <td>{pessoa(nota.emitidaPara.documento, nota.emitidaPara.nome)}</td>
-          <td>{formatarCompetencia(nota.competencia)}</td>
+          <td className="nowrap">{formatarCompetencia(nota.competencia)}{nota.retroativa ? <SeloRetroativa /> : null}</td>
           <td>{municipio}</td>
           <td className="num">{formatarValor(nota.valorCentavos)}</td>
           <td><SituacaoNota status={nota.status} /></td>

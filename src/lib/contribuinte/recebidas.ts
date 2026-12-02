@@ -1,7 +1,7 @@
 import "server-only";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { getConfiguredNFSeEnvironment } from "@/lib/nfse/environments";
-import { inicioDoDiaBrasilia, somarDias } from "./formato";
+import { ehRetroativa, filtroMesCompetenciaOuEmissao, inicioDoDiaBrasilia, somarDias } from "./formato";
 import { POR_PAGINA, intervaloCompetencia } from "./notas";
 
 export type RecebidaLinha = {
@@ -14,6 +14,7 @@ export type RecebidaLinha = {
   numero: string | null;
   cancelada: boolean;
   papel: "TOMADOR" | "INTERMEDIARIO";
+  retroativa: boolean;
 };
 
 const CAMPOS = "id,nfse_number,issued_at,generated_at,competence,issuer_tax_id,issuer_name,issuer_municipality_code,amount_cents,cancelled_at,role";
@@ -37,7 +38,7 @@ export async function listarRecebidas(input: { empresaId: string; busca?: string
     .range((pagina - 1) * POR_PAGINA, pagina * POR_PAGINA - 1);
   if (input.de) query = query.gte("issued_at", inicioDoDiaBrasilia(input.de));
   if (input.ate) query = query.lt("issued_at", inicioDoDiaBrasilia(somarDias(input.ate, 1)));
-  if (input.competencia) { const [inicio, fim] = intervaloCompetencia(input.competencia); query = query.gte("competence", inicio).lt("competence", fim); }
+  if (input.competencia) { const [inicio, fim] = intervaloCompetencia(input.competencia); query = query.or(filtroMesCompetenciaOuEmissao("competence", "issued_at", inicio, fim)); }
   if (termo) {
     const digitos = termo.replace(/\D/g, "");
     const filtros = [`issuer_name.ilike.*${termo}*`];
@@ -50,6 +51,7 @@ export async function listarRecebidas(input: { empresaId: string; busca?: string
     id: item.id, geracao: item.issued_at ?? item.generated_at, emitidaPor: { nome: item.issuer_name, documento: item.issuer_tax_id },
     competencia: item.competence, municipioEmissor: item.issuer_municipality_code, valorCentavos: item.amount_cents === null ? null : Number(item.amount_cents),
     numero: item.nfse_number, cancelada: Boolean(item.cancelled_at), papel: item.role,
+    retroativa: ehRetroativa(item.competence, item.issued_at ?? item.generated_at),
   }));
   return { linhas, total: count ?? 0, pagina };
 }

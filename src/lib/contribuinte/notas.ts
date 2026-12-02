@@ -2,7 +2,7 @@ import "server-only";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { getConfiguredNFSeEnvironment } from "@/lib/nfse/environments";
 import { relationOne } from "@/lib/presentation/relations";
-import { inicioDoDiaBrasilia, somarDias } from "./formato";
+import { ehRetroativa, filtroMesCompetenciaOuEmissao, inicioDoDiaBrasilia, somarDias } from "./formato";
 
 export type NotaLinha = {
   id: string;
@@ -15,6 +15,8 @@ export type NotaLinha = {
   teste: boolean;
   /** Emitida fora do nosso emissor (Emissor Nacional, outro sistema): vem da distribuição do ADN, só leitura. */
   externa: boolean;
+  /** Emitida num mês depois da competência: aparece no filtro dos dois meses. */
+  retroativa: boolean;
 };
 
 export const POR_PAGINA = 25;
@@ -40,6 +42,7 @@ function paraLinha(item: Bruta): NotaLinha {
     numero: item.nfse_number,
     teste: item.environment !== "PRODUCTION",
     externa: false,
+    retroativa: ehRetroativa(item.service_date, item.issued_at),
   };
 }
 
@@ -54,6 +57,7 @@ function externaParaLinha(item: BrutaAdn): NotaLinha {
     numero: item.nfse_number,
     teste: false,
     externa: true,
+    retroativa: ehRetroativa(item.competence, item.issued_at ?? item.generated_at),
   };
 }
 
@@ -94,7 +98,8 @@ async function todasEmitidas(input: Filtro): Promise<NotaLinha[]> {
       .range(de, ate);
     if (input.de) query = query.gte("created_at", inicioDoDiaBrasilia(input.de));
     if (input.ate) query = query.lt("created_at", inicioDoDiaBrasilia(somarDias(input.ate, 1)));
-    if (input.competencia) { const [inicio, fim] = intervaloCompetencia(input.competencia); query = query.gte("service_date", inicio).lt("service_date", fim); }
+    // Competência no mês ou emitida no mês: a retroativa aparece nos dois.
+    if (input.competencia) { const [inicio, fim] = intervaloCompetencia(input.competencia); query = query.or(filtroMesCompetenciaOuEmissao("service_date", "issued_at", inicio, fim)); }
     if (termo) {
       const filtros = [`legal_name.ilike.*${termo}*`];
       if (digitos.length >= 3) filtros.push(`tax_id.ilike.*${digitos}*`);
@@ -114,7 +119,7 @@ async function todasEmitidas(input: Filtro): Promise<NotaLinha[]> {
       .range(de, ate);
     if (input.de) query = query.gte("issued_at", inicioDoDiaBrasilia(input.de));
     if (input.ate) query = query.lt("issued_at", inicioDoDiaBrasilia(somarDias(input.ate, 1)));
-    if (input.competencia) { const [inicio, fim] = intervaloCompetencia(input.competencia); query = query.gte("competence", inicio).lt("competence", fim); }
+    if (input.competencia) { const [inicio, fim] = intervaloCompetencia(input.competencia); query = query.or(filtroMesCompetenciaOuEmissao("competence", "issued_at", inicio, fim)); }
     if (termo) {
       const filtros = [`customer_name.ilike.*${termo}*`];
       if (digitos.length >= 3) filtros.push(`customer_tax_id.ilike.*${digitos}*`);

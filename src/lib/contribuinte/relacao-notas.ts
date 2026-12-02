@@ -6,12 +6,12 @@ import municipios from "@/lib/nfse/data/municipios-ibge.json";
 import { downloadAuthorizedFiscalArtifact } from "@/lib/nfse/artifacts/download";
 import { getConfiguredNFSeEnvironment } from "@/lib/nfse/environments";
 import { createAdminClient } from "@/lib/supabase/admin";
-import { formatarDocumento } from "./formato";
+import { ehRetroativa, filtroMesCompetenciaOuEmissao, formatarDocumento, somarDias } from "./formato";
 import { montarDanfse } from "@/lib/nfse/danfse/modelo";
 import { gerarDanfsePdf } from "@/lib/nfse/danfse/pdf";
 
 /**
- * Relação de NFS-e de uma competência (dia 1 ao último dia do mês), no mesmo leiaute da extensão que o escritório
+ * Relação de NFS-e de uma competência (dia 1 ao último dia do mês; entram também as retroativas emitidas no mês), no mesmo leiaute da extensão que o escritório
  * usava ("Simples" e "Completa", aba Resumo). Tudo sai do XML oficial: as notas lidas do ADN (inclusive as emitidas
  * fora deste emissor) e, nas emitidas, as nossas que o ADN ainda não devolveu.
  */
@@ -99,13 +99,13 @@ export function lerEvento(xml: string): Evento | null {
 
 type Nota = { chave: string; xml: string };
 
-const CABECALHO_COMPLETA = ["Número NFS-e", "Data Geração", "Competência", "CNPJ/CPF Prestador", "Nome Prestador", "CNPJ/CPF Tomador", "Nome Tomador", "Município Serviço", "Valor do Serviço (R$)", "Insc. Municipal Emitente", "Simples Nacional", "DPS Nº", "DPS Série", "Situação NFS-e", "Tributação do ISSQN", "Município de Incidência", "Desconto Incond. (R$)", "Base de Cálculo (R$)", "Alíquota ISSQN (%)", "Valor do ISSQN (R$)", "Retenção ISSQN", "Cód. Tributação Nacional", "Item da NBS", "Descrição do Serviço", "CST IBS/CBS", "Class. Tributária IBS/CBS", "Indicador da Operação", "BC IBS/CBS (R$)", "Reemb./Repasse/Ressarc. (R$)", "Alíquota CBS (%)", "Red. Alíquota CBS (%)", "Alíq. Efetiva CBS (%)", "Valor CBS Total (R$)", "Alíquota IBS Estadual (%)", "Red. Alíq. IBS Estadual (%)", "Alíq. Efetiva IBS Estadual (%)", "Valor IBS Estadual (R$)", "Alíquota IBS Municipal (%)", "Red. Alíq. IBS Municipal (%)", "Alíq. Efetiva IBS Municipal (%)", "Valor IBS Municipal (R$)", "Valor IBS Total (R$)", "Sit. Trib. PIS/COFINS", "BC PIS/COFINS (R$)", "PIS - Alíquota (%)", "PIS - Débito (R$)", "COFINS - Alíquota (%)", "COFINS - Débito (R$)", "Descr. Contrib. Sociais Ret.", "IRRF (R$)", "Contrib. Sociais Ret. (R$)", "Contrib. Previd. Ret. (R$)", "% Total Tributos (SN)", "Insc. Municipal Tomador", "Informações Complementares", "Evento", "Autor do Evento", "Data do Evento", "Data Registro do Evento", "Situação", "Chave NFS-e"];
-const COLUNAS_SIMPLES = ["Número NFS-e", "Data Geração", "Competência", "CNPJ/CPF Prestador", "Nome Prestador", "CNPJ/CPF Tomador", "Nome Tomador", "Município Serviço", "Valor do Serviço (R$)", "Valor do ISSQN (R$)", "Retenção ISSQN", "Cód. Tributação Nacional", "Situação", "Chave NFS-e"];
+const CABECALHO_COMPLETA = ["Número NFS-e", "Data Geração", "Competência", "CNPJ/CPF Prestador", "Nome Prestador", "CNPJ/CPF Tomador", "Nome Tomador", "Município Serviço", "Valor do Serviço (R$)", "Insc. Municipal Emitente", "Simples Nacional", "DPS Nº", "DPS Série", "Situação NFS-e", "Tributação do ISSQN", "Município de Incidência", "Desconto Incond. (R$)", "Base de Cálculo (R$)", "Alíquota ISSQN (%)", "Valor do ISSQN (R$)", "Retenção ISSQN", "Cód. Tributação Nacional", "Item da NBS", "Descrição do Serviço", "CST IBS/CBS", "Class. Tributária IBS/CBS", "Indicador da Operação", "BC IBS/CBS (R$)", "Reemb./Repasse/Ressarc. (R$)", "Alíquota CBS (%)", "Red. Alíquota CBS (%)", "Alíq. Efetiva CBS (%)", "Valor CBS Total (R$)", "Alíquota IBS Estadual (%)", "Red. Alíq. IBS Estadual (%)", "Alíq. Efetiva IBS Estadual (%)", "Valor IBS Estadual (R$)", "Alíquota IBS Municipal (%)", "Red. Alíq. IBS Municipal (%)", "Alíq. Efetiva IBS Municipal (%)", "Valor IBS Municipal (R$)", "Valor IBS Total (R$)", "Sit. Trib. PIS/COFINS", "BC PIS/COFINS (R$)", "PIS - Alíquota (%)", "PIS - Débito (R$)", "COFINS - Alíquota (%)", "COFINS - Débito (R$)", "Descr. Contrib. Sociais Ret.", "IRRF (R$)", "Contrib. Sociais Ret. (R$)", "Contrib. Previd. Ret. (R$)", "% Total Tributos (SN)", "Insc. Municipal Tomador", "Informações Complementares", "Evento", "Autor do Evento", "Data do Evento", "Data Registro do Evento", "Situação", "Retroativa", "Chave NFS-e"];
+const COLUNAS_SIMPLES = ["Número NFS-e", "Data Geração", "Competência", "CNPJ/CPF Prestador", "Nome Prestador", "CNPJ/CPF Tomador", "Nome Tomador", "Município Serviço", "Valor do Serviço (R$)", "Valor do ISSQN (R$)", "Retenção ISSQN", "Cód. Tributação Nacional", "Situação", "Retroativa", "Chave NFS-e"];
 /**
  * Relação com retenções (pedido da Patricia, 27/11/2026): por nota, o que o tomador reteve e o líquido. Os nomes seguem o
  * DANFS-e oficial: "Contribuições Sociais - Retidas" é PIS, COFINS e CSLL juntos (vRetCSLL); a previdenciária é o INSS (vRetCP).
  */
-const COLUNAS_RETENCOES = ["Número NFS-e", "Data Geração", "Competência", "CNPJ/CPF Prestador", "Nome Prestador", "CNPJ/CPF Tomador", "Nome Tomador", "Valor do Serviço (R$)", "Retenção ISSQN", "ISSQN Retido (R$)", "IRRF Retido (R$)", "INSS Retido (R$)", "PIS/COFINS/CSLL Retidos (R$)", "Descr. Contrib. Sociais Ret.", "Total Retido (R$)", "Valor Líquido (R$)", "Situação", "Chave NFS-e"];
+const COLUNAS_RETENCOES = ["Número NFS-e", "Data Geração", "Competência", "CNPJ/CPF Prestador", "Nome Prestador", "CNPJ/CPF Tomador", "Nome Tomador", "Valor do Serviço (R$)", "Retenção ISSQN", "ISSQN Retido (R$)", "IRRF Retido (R$)", "INSS Retido (R$)", "PIS/COFINS/CSLL Retidos (R$)", "Descr. Contrib. Sociais Ret.", "Total Retido (R$)", "Valor Líquido (R$)", "Situação", "Retroativa", "Chave NFS-e"];
 const DATAS = new Set(["Data Geração"]);
 const PERCENTUAIS = new Set(CABECALHO_COMPLETA.filter((c) => c.includes("(%)")));
 
@@ -207,6 +207,8 @@ export function linhaCompleta(xml: string, eventos: Evento[]): { valores: Record
       "Data do Evento": evento ? dataHoraEvento(evento.data) : null,
       "Data Registro do Evento": evento ? dataHoraEvento(evento.registro) : null,
       "Situação": situacao,
+      // Emitida num mês depois da competência: entra na relação do mês da competência e na do mês da emissão.
+      "Retroativa": ehRetroativa(competencia, texto(inf, "dhProc") ?? texto(dps, "dhEmi")) ? "Retroativa" : null,
       "Chave NFS-e": (texto(inf, "@_Id") ?? "").replace(/^NFS/, ""),
       // Só na relação com retenções.
       ...(() => {
@@ -256,14 +258,14 @@ async function notasDaCompetencia(empresaId: string, tipo: TipoRelacao, de: stri
   const papeis = PAPEIS[tipo];
   const doAdn = await paginas((i, f) => db.from("received_documents").select("access_key,xml")
     .eq("organization_id", empresaId).eq("environment", ambiente).eq("document_type", "NFSE").in("role", papeis)
-    .gte("competence", de).lte("competence", ate).order("nsu", { ascending: true }).range(i, f));
+    .or(filtroMesCompetenciaOuEmissao("competence", "issued_at", de, somarDias(ate, 1))).order("nsu", { ascending: true }).range(i, f));
   const notas = new Map<string, Nota>(doAdn.map((item) => [item.access_key as string, { chave: item.access_key as string, xml: item.xml as string }]));
 
   if (tipo === "emitidas") {
     // Nossas notas que o ADN ainda não devolveu: o XML vem do que guardamos na emissão.
     const nossas = await paginas((i, f) => db.from("invoices").select("id,nfse_number,access_key")
       .eq("organization_id", empresaId).eq("environment", ambiente).in("status", ["ISSUED", "CANCELLED"])
-      .not("access_key", "is", null).gte("service_date", de).lte("service_date", ate).range(i, f));
+      .not("access_key", "is", null).or(filtroMesCompetenciaOuEmissao("service_date", "issued_at", de, somarDias(ate, 1))).range(i, f));
     for (const nota of nossas) {
       if (notas.has(nota.access_key as string)) continue;
       const arquivo = await downloadAuthorizedFiscalArtifact({ invoiceId: nota.id as string, organizationId: empresaId, artifactType: "NFSE_XML", nfseNumber: nota.nfse_number as string | null }).catch(() => null);
@@ -348,6 +350,9 @@ export async function gerarRelacao(input: { empresaId: string; razaoSocial: stri
   const qtd = (situacao: string) => linhas.filter((l) => l.situacao === situacao).length;
   for (const situacao of ["Normal", "Cancelada", "Substituída"]) resumo.addRow([situacao, qtd(situacao), valor(situacao)]);
   resumo.addRow(["Total", linhas.length, ["Normal", "Cancelada", "Substituída"].reduce((t, s) => t + valor(s), 0)]).font = { bold: true };
+  // Retroativas entram no mês da competência e no da emissão; aqui só para saber quantas são (já estão no total).
+  const retroativas = validas.filter((l) => l.valores["Retroativa"]);
+  if (retroativas.length) resumo.addRow(["Retroativas (normais, já no total)", retroativas.length, retroativas.reduce((t, l) => t + Number(l.valores["Valor do Serviço (R$)"] ?? 0), 0)]);
   resumo.addRow([]);
   if (input.tipo === "ambas") {
     // Emitidas e recebidas não se somam: cada uma com as suas notas normais.
@@ -409,7 +414,7 @@ export async function gerarArquivosNotas(input: { empresaId: string; razaoSocial
   // Conta antes de baixar os XML (as notas do ADN são quase todas); confere de novo com as nossas que o ADN ainda não devolveu.
   const { count } = await createAdminClient().from("received_documents").select("access_key", { count: "exact", head: true })
     .eq("organization_id", input.empresaId).eq("environment", getConfiguredNFSeEnvironment()).eq("document_type", "NFSE")
-    .in("role", tiposDa(input.tipo).flatMap((t) => PAPEIS[t])).gte("competence", de).lte("competence", ate);
+    .in("role", tiposDa(input.tipo).flatMap((t) => PAPEIS[t])).or(filtroMesCompetenciaOuEmissao("competence", "issued_at", de, somarDias(ate, 1)));
   if ((count ?? 0) > LIMITE_ARQUIVOS_NOTAS) throw new RelacaoGrandeDemais(count!);
   const notas = await notasDoPeriodo(input.empresaId, input.tipo, de, ate);
   if (notas.length > LIMITE_ARQUIVOS_NOTAS) throw new RelacaoGrandeDemais(notas.length);
@@ -425,6 +430,7 @@ export async function gerarArquivosNotas(input: { empresaId: string; razaoSocial
     usados.add(base);
     // As duas juntas: uma pasta para cada dentro do .zip.
     // Canceladas e substituídas numa pasta à parte, para não se misturarem com as notas que valem.
+    if (linha?.valores["Retroativa"]) base = `${base} - retroativa`;
     if (linha && linha.situacao !== "Normal") base = `Canceladas/${base}${linha.situacao === "Substituída" ? " - substituída" : ""}`;
     if (input.tipo === "ambas") base = `${nota.tipo === "emitidas" ? "Emitidas" : "Recebidas"}/${base}`;
     if (input.formato === "xml") {

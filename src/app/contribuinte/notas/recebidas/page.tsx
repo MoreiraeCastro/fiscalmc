@@ -2,6 +2,7 @@ import Link from "next/link";
 import { Inbox, Search } from "@/components/icons";
 import { Aviso, Cabecalho, Cartao, Trilha, Vazio } from "@/components/contribuinte/portal-shell";
 import { MenuNota } from "@/components/contribuinte/menu-nota";
+import { SeloRetroativa } from "@/components/contribuinte/tabela-notas";
 import { BotaoAtualizarRecebidas } from "@/components/contribuinte/botao-atualizar-recebidas";
 import { apiUrl } from "@/lib/base-path";
 import { SeletorCompetencia } from "@/components/contribuinte/seletor-competencia";
@@ -62,7 +63,7 @@ export default async function RecebidasPage({ searchParams }: { searchParams: Pr
             <tbody>{linhas.map((nota) => <tr key={nota.id}>
               <td className="nowrap">{formatarDataHora(nota.geracao)}{nota.papel === "INTERMEDIARIO" ? <em className="pc-selo neutro" title="A empresa aparece como intermediária">intermediário</em> : null}</td>
               <td>{pessoa(nota.emitidaPor.documento, nota.emitidaPor.nome)}</td>
-              <td>{formatarCompetencia(nota.competencia)}</td>
+              <td className="nowrap">{formatarCompetencia(nota.competencia)}{nota.retroativa ? <SeloRetroativa /> : null}</td>
               <td>{nota.municipioEmissor ? nomeMunicipio(nota.municipioEmissor) : "—"}</td>
               <td className="num">{nota.valorCentavos === null ? "—" : formatarValor(nota.valorCentavos)}</td>
               <td><span className={`pc-situacao ${nota.cancelada ? "erro" : "ok"}`}><i aria-hidden />{nota.cancelada ? "Cancelada" : "NFS-e Gerada"}</span></td>

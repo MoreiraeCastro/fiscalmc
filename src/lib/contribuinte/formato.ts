@@ -57,6 +57,29 @@ export function inicioDoDiaBrasilia(data: string) {
   return new Date(`${data}T00:00:00-03:00`).toISOString();
 }
 
+/** Mês (AAAA-MM) de um instante no fuso de Brasília. */
+export function mesBrasilia(instante: string | null | undefined) {
+  if (!instante) return null;
+  const d = new Date(instante);
+  if (Number.isNaN(d.getTime())) return null;
+  return new Intl.DateTimeFormat("en-CA", { timeZone: FUSO, year: "numeric", month: "2-digit" }).format(d).slice(0, 7);
+}
+
+/** Nota retroativa: emitida num mês depois do mês da competência (ex.: emitida em novembro com competência de outubro). */
+export function ehRetroativa(competencia: string | null | undefined, emissao: string | null | undefined) {
+  const mesEmissao = mesBrasilia(emissao);
+  return Boolean(competencia && mesEmissao && competencia.slice(0, 7) < mesEmissao);
+}
+
+/**
+ * Filtro "or" do PostgREST para o mês: a competência no mês OU a emissão no mês (Brasília). Assim a nota retroativa
+ * aparece nos dois meses: no da competência e no da emissão.
+ */
+export function filtroMesCompetenciaOuEmissao(colunaCompetencia: string, colunaEmissao: string, de: string, ateExclusivo: string) {
+  const i = inicioDoDiaBrasilia(de), f = inicioDoDiaBrasilia(ateExclusivo);
+  return `and(${colunaCompetencia}.gte.${de},${colunaCompetencia}.lt.${ateExclusivo}),and(${colunaEmissao}.gte."${i}",${colunaEmissao}.lt."${f}")`;
+}
+
 export type Situacao = { rotulo: string; tom: "ok" | "alerta" | "erro" | "neutro" };
 
 /** Situação da nota em linguagem do portal ("NFS-e Gerada", "Cancelada" etc.). */

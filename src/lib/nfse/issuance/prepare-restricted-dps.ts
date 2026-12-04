@@ -7,7 +7,7 @@ import { buildDpsXml } from "../dps/xml";
 import { validateDpsXml } from "../dps/xsd";
 import { signDpsXml,verifyDpsSignature } from "../dps/signature";
 import { buildSefinDpsRequest } from "../dps/sefin-request";
-import { formatDpsDateTimeSaoPaulo } from "../dps/date-time";
+import { formatDpsDateTimeSaoPaulo,dpsEmissionInstant } from "../dps/date-time";
 import { OrganizationCertificateProvider } from "../certificate/organization-provider";
 import { SafeFiscalError } from "../errors";
 import type { NFSeEnvironment } from "../types";
@@ -40,7 +40,7 @@ export async function prepareRestrictedDps(input:{organizationId:string;document
   const customer=input.customer?customerPerson(input.customer):undefined;
   await assertDpsReadiness({organization:{legalName:input.organization.legalName,taxId:input.organization.taxId,municipalRegistration:input.organization.municipalRegistration,municipalityCode:input.organization.municipalityCode,address:{...issuer.address!,stateOrProvince:input.organization.state}},service:{nationalTaxCode:input.service.nationalTaxCode,municipalTaxCode:input.service.dpsMunicipalTaxCode,locationMunicipalityCode:input.service.locationMunicipalityCode},customer,fiscal:input.fiscal,certificateProvider,organizationId:input.organizationId});
   input.onStage?.("BUILD_DOCUMENT");
-  const model=mapToDpsModel(input.document,{issuer,customer,serviceLocation:{municipalityCode:input.service.locationMunicipalityCode},dpsMunicipalTaxCode:input.service.dpsMunicipalTaxCode||undefined,nbsCode:input.service.nbsCode??undefined,fiscal:input.fiscal,emittedAt:formatDpsDateTimeSaoPaulo(new Date()),applicationVersion:"FISCALMC_0.1",environment:input.environment==="PRODUCTION"?"1":"2",...(input.substitution?{substitution:input.substitution}:{}),...(input.ibsCbs?{ibsCbs:input.ibsCbs}:{}),...(input.intermediary?{intermediary:input.intermediary}:{}),...(input.complement?{complement:input.complement}:{}),...(input.foreignTrade?{foreignTrade:input.foreignTrade}:{}),...(input.values?{values:input.values}:{}),...(input.federal?{federal:input.federal}:{}),layout:input.environment==="PRODUCTION"?"PUBLISHED":"RTC_2026_10"});
+  const model=mapToDpsModel(input.document,{issuer,customer,serviceLocation:{municipalityCode:input.service.locationMunicipalityCode},dpsMunicipalTaxCode:input.service.dpsMunicipalTaxCode||undefined,nbsCode:input.service.nbsCode??undefined,fiscal:input.fiscal,emittedAt:formatDpsDateTimeSaoPaulo(dpsEmissionInstant()),applicationVersion:"FISCALMC_0.1",environment:input.environment==="PRODUCTION"?"1":"2",...(input.substitution?{substitution:input.substitution}:{}),...(input.ibsCbs?{ibsCbs:input.ibsCbs}:{}),...(input.intermediary?{intermediary:input.intermediary}:{}),...(input.complement?{complement:input.complement}:{}),...(input.foreignTrade?{foreignTrade:input.foreignTrade}:{}),...(input.values?{values:input.values}:{}),...(input.federal?{federal:input.federal}:{}),layout:input.environment==="PRODUCTION"?"PUBLISHED":"RTC_2026_10"});
   const unsignedXml=buildDpsXml(model);
   input.onStage?.("UNSIGNED_XSD");
   const unsignedValidation=await validateDpsXml(unsignedXml,input.environment);

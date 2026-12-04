@@ -43,3 +43,15 @@ export function formatDpsDateTimeSaoPaulo(value: Date) {
   const absoluteOffset = Math.abs(offset);
   return `${parts.year}-${pad(parts.month)}-${pad(parts.day)}T${pad(parts.hour)}:${pad(parts.minute)}:${pad(parts.second)}${sign}${pad(Math.floor(absoluteOffset / 60))}:${pad(absoluteOffset % 60)}`;
 }
+
+/**
+ * Hora de emissão da DPS (dhEmi) com folga: o relógio da SEFIN às vezes fica atrás do nosso e recusa com
+ * E0008 ("data de emissão posterior ao processamento"). Volta 2 minutos, sem cruzar a meia-noite de SP
+ * (a competência do dia não pode ficar depois da emissão).
+ */
+export function dpsEmissionInstant(now = new Date(), marginMs = 120_000) {
+  const earlier = new Date(now.getTime() - marginMs);
+  const a = dateParts(now, DPS_TIME_ZONE), b = dateParts(earlier, DPS_TIME_ZONE);
+  if (a.year === b.year && a.month === b.month && a.day === b.day) return earlier;
+  return new Date(Date.UTC(a.year, a.month - 1, a.day, 3, 0, 0)); // 00:00 em SP (UTC-3)
+}

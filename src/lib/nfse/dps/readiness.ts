@@ -19,8 +19,8 @@ export type DpsServiceReadiness = {
 
 export type DpsCustomerReadiness = Pick<DpsPerson, "name" | "taxId" | "foreignTaxId" | "noForeignTaxIdReason" | "address">;
 
-function incomplete(scope: string): never {
-  throw new SafeFiscalError("FISCAL_CONFIGURATION_INCOMPLETE", `A prontidão DPS de ${scope} não está completa.`);
+function incomplete(scope: string, detail?: string): never {
+  throw new SafeFiscalError("FISCAL_CONFIGURATION_INCOMPLETE", detail ?? `A prontidão DPS de ${scope} não está completa.`);
 }
 
 function assertDomesticAddress(address: NonNullable<DpsPerson["address"]> | undefined, scope: string) {
@@ -53,11 +53,14 @@ export async function assertDpsReadiness(input: {
   // O endereço do prestador não vai na DPS (a SEFIN usa o cadastro dela; ver emitAddress:false em prepare-restricted-dps),
   // então não trava a emissão aqui.
 
-  if (!/^\d{6}$/.test(service.nationalTaxCode) || (service.municipalTaxCode && !/^\d{3}$/.test(service.municipalTaxCode)) || !/^\d{7}$/.test(service.locationMunicipalityCode)) incomplete("serviço");
+  if (!/^\d{6}$/.test(service.nationalTaxCode)) incomplete("serviço", "Falta o código de tributação nacional do serviço (6 dígitos).");
+  if (service.municipalTaxCode && !/^\d{3}$/.test(service.municipalTaxCode)) incomplete("serviço", "O código de tributação municipal do serviço precisa ter 3 dígitos.");
+  if (!/^\d{7}$/.test(service.locationMunicipalityCode)) incomplete("serviço", "Falta o município onde o serviço foi prestado.");
 
   if (customer) {
     const domesticId = customer.taxId?.replace(/\D/g, "");
-    if (!customer.name || !((domesticId?.length === 11 || domesticId?.length === 14) || customer.foreignTaxId || customer.noForeignTaxIdReason)) incomplete("tomador");
+    if (!customer.name) incomplete("tomador", "Falta o nome do tomador.");
+    if (!((domesticId?.length === 11 || domesticId?.length === 14) || customer.foreignTaxId || customer.noForeignTaxIdReason)) incomplete("tomador", "O CPF/CNPJ do tomador está faltando ou incompleto.");
     if (customer.address && customer.address.countryCode && customer.address.countryCode !== "BR") assertForeignAddress(customer.address, "tomador");
     else if (customer.address) assertDomesticAddress(customer.address, "tomador");
   }

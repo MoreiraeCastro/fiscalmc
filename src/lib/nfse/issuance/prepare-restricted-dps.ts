@@ -20,8 +20,9 @@ export type RestrictedDpsPreparationStage="PREPARE_DPS"|"BUILD_DOCUMENT"|"UNSIGN
 function foreignCustomerPerson(customer:CustomerInput):DpsPerson{
   const reason=customer.noForeignTaxIdReason==="1"||customer.noForeignTaxIdReason==="2"?customer.noForeignTaxIdReason:undefined;
   if(!customer.foreignTaxId&&!reason||!/^[A-Z]{2}$/.test(customer.countryCode)||customer.countryCode==="BR")throw new SafeFiscalError("FISCAL_CONFIGURATION_INCOMPLETE","O cadastro fiscal do tomador estrangeiro precisa ser revisado.");
-  const hasAddress=Boolean(customer.street||customer.addressNumber||customer.neighborhood||customer.city||customer.foreignPostalCode);
-  return{name:customer.legalName,...(customer.foreignTaxId?{foreignTaxId:customer.foreignTaxId}:{noForeignTaxIdReason:reason}),...(customer.email?{email:customer.email}:{}),...(hasAddress?{address:{street:customer.street??"",number:customer.addressNumber??"",...(customer.addressComplement?{complement:customer.addressComplement}:{}),neighborhood:customer.neighborhood??"",city:customer.city??"",postalAddressCode:customer.foreignPostalCode??"",stateOrProvince:customer.state??"",countryCode:customer.countryCode}}:{})};
+  // Endereço no exterior também é opcional: só vai completo (sem número vai "S/N"), senão fica de fora.
+  const hasAddress=Boolean(customer.street?.trim()&&customer.neighborhood?.trim()&&customer.city?.trim()&&customer.foreignPostalCode?.trim()&&customer.state?.trim());
+  return{name:customer.legalName,...(customer.foreignTaxId?{foreignTaxId:customer.foreignTaxId}:{noForeignTaxIdReason:reason}),...(customer.email?{email:customer.email}:{}),...(hasAddress?{address:{street:customer.street??"",number:customer.addressNumber?.trim()||"S/N",...(customer.addressComplement?{complement:customer.addressComplement}:{}),neighborhood:customer.neighborhood??"",city:customer.city??"",postalAddressCode:customer.foreignPostalCode??"",stateOrProvince:customer.state??"",countryCode:customer.countryCode}}:{})};
 }
 
 function customerPerson(customer:CustomerInput):DpsPerson{

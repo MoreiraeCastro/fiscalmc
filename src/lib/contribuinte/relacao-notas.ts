@@ -422,6 +422,8 @@ export async function gerarArquivosNotas(input: { empresaId: string; razaoSocial
   const usados = new Set<string>();
   let quantidade = 0;
   for (const nota of notas) {
+    // Devolve a vez ao servidor entre uma nota e outra: um .zip grande não pode travar o emissor para os outros usuários.
+    await new Promise<void>((resolve) => setImmediate(resolve));
     const linha = linhaCompleta(nota.xml, nota.eventos);
     const numero = String(linha?.valores["Número NFS-e"] ?? nota.chave.slice(-15));
     const contraparte = String((nota.tipo === "emitidas" ? linha?.valores["Nome Tomador"] : linha?.valores["Nome Prestador"]) ?? "");
@@ -444,5 +446,6 @@ export async function gerarArquivosNotas(input: { empresaId: string; razaoSocial
   }
   const dia = (iso: string) => `${iso.slice(8, 10)}-${iso.slice(5, 7)}-${iso.slice(0, 4)}`;
   const nome = `${input.razaoSocial.replace(/[\\/:*?"<>|]+/g, " ").trim()} - ${ROTULO_TIPO[input.tipo]} - ${input.formato.toUpperCase()} - ${dia(de)} a ${dia(ate)} - ${carimboAgora(input.agora ?? new Date())}.zip`;
-  return { arquivo: await zip.generateAsync({ type: "uint8array", compression: "DEFLATE" }), nome, quantidade };
+  // PDF já vem comprimido: recomprimir no .zip só gasta CPU.
+  return { arquivo: await zip.generateAsync({ type: "uint8array", compression: input.formato === "pdf" ? "STORE" : "DEFLATE" }), nome, quantidade };
 }

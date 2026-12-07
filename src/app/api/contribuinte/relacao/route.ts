@@ -15,6 +15,12 @@ export const maxDuration = 300;
  * &competencia=AAAA-MM[&ate=AAAA-MM] (período de até 12 competências; xml e pdf saem num .zip, um arquivo por nota).
  */
 const MAX_MESES = 12;
+type Gerado = { arquivo: Uint8Array; nome: string; quantidade: number };
+// .zip em andamento por empresa e período: clicar de novo (o navegador cancela o pedido anterior) recebe o mesmo arquivo,
+// sem gerar outra vez. E no máximo 2 .zip de PDF ao mesmo tempo (cada um pesa no processador).
+const emAndamento = new Map<string, Promise<Gerado>>();
+let pdfsRodando = 0;
+const MAX_PDFS_JUNTOS = 2;
 const meses = (de: string, ate: string) => (Number(ate.slice(0, 4)) - Number(de.slice(0, 4))) * 12 + Number(ate.slice(5, 7)) - Number(de.slice(5, 7)) + 1;
 export async function GET(request: Request) {
   const { empresa, usuarioId, escritorio } = await exigirEmpresa();
@@ -29,20 +35,33 @@ export async function GET(request: Request) {
   }
   if (meses(competencia, ate) > MAX_MESES) return NextResponse.json({ error: `Escolha um período de até ${MAX_MESES} competências.` }, { status: 400 });
   const arquivos = modelo === "xml" || modelo === "pdf";
-  let gerado: { arquivo: Uint8Array; nome: string; quantidade: number };
+  let gerado: Gerado;
+  const chave = `${empresa.id}:${tipo}:${modelo}:${competencia}:${ate}`;
+  let repetido = false;
   try {
-    gerado = arquivos
-      ? await gerarArquivosNotas({ empresaId: empresa.id, razaoSocial: empresa.razaoSocial, tipo, formato: modelo, competencia, ate })
-      : await gerarRelacao({ empresaId: empresa.id, razaoSocial: empresa.razaoSocial, tipo, modelo, competencia, ate });
+    if (arquivos) {
+      let emCurso = emAndamento.get(chave);
+      repetido = Boolean(emCurso);
+      if (!emCurso) {
+        if (modelo === "pdf" && pdfsRodando >= MAX_PDFS_JUNTOS) return NextResponse.json({ error: "Outros PDFs estão sendo gerados agora. Tente de novo em 1 minuto." }, { status: 429 });
+        if (modelo === "pdf") pdfsRodando++;
+        emCurso = gerarArquivosNotas({ empresaId: empresa.id, razaoSocial: empresa.razaoSocial, tipo, formato: modelo, competencia, ate })
+          .finally(() => { emAndamento.delete(chave); if (modelo === "pdf") pdfsRodando--; });
+        emAndamento.set(chave, emCurso);
+      }
+      gerado = await emCurso;
+    } else {
+      gerado = await gerarRelacao({ empresaId: empresa.id, razaoSocial: empresa.razaoSocial, tipo, modelo, competencia, ate });
+    }
   } catch (error) {
     if (error instanceof RelacaoGrandeDemais) return NextResponse.json({ error: error.message }, { status: 413 });
     throw error;
   }
   const { arquivo, nome, quantidade } = gerado;
-  await createAdminClient().from("audit_logs").insert({ organization_id: empresa.id, actor_user_id: usuarioId, actor_type: escritorio ? "OFFICE" : "CLIENT", action: "nfse_report_downloaded", entity: "organization", entity_id: empresa.id, safe_metadata: { tipo, modelo, competencia, ate, quantidade } });
+  if (!repetido) await createAdminClient().from("audit_logs").insert({ organization_id: empresa.id, actor_user_id: usuarioId, actor_type: escritorio ? "OFFICE" : "CLIENT", action: "nfse_report_downloaded", entity: "organization", entity_id: empresa.id, safe_metadata: { tipo, modelo, competencia, ate, quantidade } });
   logEvent("info", "NFSE_REPORT", { organizationId: empresa.id, tipo, modelo, competencia, ate, quantidade });
   // A cópia na pasta do SharePoint é por competência: só vai quando o arquivo é de um mês só.
-  if (ate === competencia) await enfileirarRelacao({ cnpj: empresa.cnpj, razaoSocial: empresa.razaoSocial, competencia, nome, formato: arquivos ? modelo : "excel", tipo, pasta: modelo === "xml" ? "XML" : modelo === "pdf" ? "PDF" : modelo === "retencoes" ? "Relatório" : "Excel", arquivo });
+  if (ate === competencia && !repetido) await enfileirarRelacao({ cnpj: empresa.cnpj, razaoSocial: empresa.razaoSocial, competencia, nome, formato: arquivos ? modelo : "excel", tipo, pasta: modelo === "xml" ? "XML" : modelo === "pdf" ? "PDF" : modelo === "retencoes" ? "Relatório" : "Excel", arquivo });
   const ascii = nome.normalize("NFD").replace(/[̀-ͯ]/g, "").replace(/[^\x20-\x7e]/g, "_");
   // Sem cópia: o arquivo já é um Uint8Array só desta resposta.
   return new NextResponse(arquivo as Uint8Array<ArrayBuffer>, {

@@ -86,7 +86,9 @@ export async function ensureAutomaticService(input: {
   // Parado: inativo, ou do escritório mas sem código complementar (seria preciso digitar a alíquota). Vira o automático.
   const parado = automatico ?? (existentes ?? []).find((item) => !item.active) ?? (existentes ?? []).find((item) => !isSelfSufficientService(item));
   if (parado) {
-    const mudou = !automatico || automatico.municipal_service_code !== input.municipalServiceCode || automatico.nbs_code !== input.nbsCode || !automatico.active;
+    // Município da prestação também: a empresa pode ter mudado de cidade (Receita) e o automático ficaria preso à antiga (E0041).
+    const mudou = !automatico || automatico.municipal_service_code !== input.municipalServiceCode || automatico.nbs_code !== input.nbsCode || !automatico.active
+      || automatico.service_location_municipality_code !== input.municipalityCode;
     if (mudou) {
       const { error } = await db.from("service_templates").update({ ...fiscal, workflow_status: "AUTO_READY", active: true, reviewed_at: null, reviewed_by: null, auto_ready_at: agora, auto_ready_source: ADN_AUTO_SOURCE }).eq("id", parado.id).eq("organization_id", organizationId);
       if (error) { logFalha("update", error); await auditarFalha(db, input, "update", error); return { ok: false, erro: "Não foi possível preparar o serviço para emissão." }; }

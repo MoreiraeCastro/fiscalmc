@@ -7,6 +7,7 @@ import { assertRateLimit } from "@/lib/security/rate-limit";
 import { logEvent } from "@/lib/observability/logger";
 import { requireIssuanceContext } from "@/lib/auth/session";
 import { createAdminClient } from "@/lib/supabase/admin";
+import { skipExternalDpsNumbers } from "@/lib/nfse/issuance/dps-external-floor";
 import { createClient } from "@/lib/supabase/server";
 import { resolveFiscalConfiguration } from "@/lib/nfse/fiscal-rule-resolver";
 import { SafeFiscalError } from "@/lib/nfse/errors";
@@ -177,7 +178,7 @@ export async function POST(request:Request){
     const issNota={withholding:issExtra?.withholding??fiscal.iss.withholdingType,...(issExtra?.rateBasisPoints!==undefined?{rateSource:"EMITTER_PROVIDED" as const,rateBasisPoints:issExtra.rateBasisPoints}:{rateSource:fiscal.iss.rateSource,rateBasisPoints:fiscal.iss.rateBasisPoints}),suspension:issExtra?.suspension,benefitNumber:issExtra?.benefitNumber??fiscal.dpsConfiguration.iss.benefitNumber,specialRegime:issExtra?.specialRegime as typeof fiscal.dpsConfiguration.regime.special|undefined};
     let invoice=existing;
     let dpsNumber=existing?.dps_number;
-    if(!invoice){stage="RESERVE_DPS";dpsNumber=await reserveDpsNumber(authenticatedClient,{organizationId:session.organizationId,series:"00001",environment:invoiceEnvironment});}
+    if(!invoice){stage="RESERVE_DPS";await skipExternalDpsNumbers({organizationId:session.organizationId,taxId:organization.tax_id,series:"00001",environment:invoiceEnvironment});dpsNumber=await reserveDpsNumber(authenticatedClient,{organizationId:session.organizationId,series:"00001",environment:invoiceEnvironment});}
     stage="BUILD_DOCUMENT";
     const document=buildFiscalDocument({organization:{id:organization.id,taxId:organization.tax_id,municipalRegistration:organization.municipal_registration??"",municipalityCode:organization.municipality_code},customer:customer?{taxId:customer.tax_id,legalName:customer.legal_name}:{legalName:"Tomador não informado"},service:{nationalTaxCode:service.national_tax_code,municipalServiceCode:fiscal.municipalServiceCode},taxConfiguration:{regime:profile.tax_regime,taxationType:"MUNICIPAL",iss:{rateBasisPoints:issNota.rateBasisPoints,withheld:issNota.withholding!=="1",source:fiscal.iss.source},ibsCbs:{customerFieldsEnabled:false}},amountCents:parseMoneyToCents(effective.amount),serviceDate:effective.serviceDate,description:effective.description,dpsNumber:BigInt(dpsNumber),dpsSeries:existing?.dps_series??"00001"});
     if(!invoice){

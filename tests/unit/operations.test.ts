@@ -39,6 +39,6 @@ describe("artefatos fiscais privados", () => {
 
   it("gera nomes de download seguros sem usar paths de storage", () => {
     expect(artifactDownloadName({ artifact_type: "NFSE_XML", invoiceId: "invoice-1", nfseNumber: "12/../34" })).toBe("nfse-1234.xml");
-    expect(artifactDownloadName({ artifact_type: "DANFSE_PDF", invoiceId: "invoice-1" })).toBe("danfse-invoice-1.pdf");
+    expect(artifactDownloadName({ artifact_type: "DANFSE_PDF", invoiceId: "invoice-1" })).toBe("NFSE invoice-1.pdf");
   });
 });

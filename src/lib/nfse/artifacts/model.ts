@@ -10,6 +10,7 @@ export function artifactDownloadName(input: Pick<FiscalArtifact, "artifact_type"
   const suffix = input.artifact_type === "DANFSE_PDF" ? "pdf" : "xml";
   const prefix = input.artifact_type === "DPS_XML" ? "dps" : input.artifact_type === "DANFSE_PDF" ? "danfse" : input.artifact_type === "CANCELLATION_EVENT_XML" ? "evento-cancelamento" : "nfse";
   const identifier = (input.nfseNumber ?? input.invoiceId).replace(/[^a-zA-Z0-9_-]/g, "");
+  if (input.artifact_type === "DANFSE_PDF") return `NFSE ${identifier || "documento"}.pdf`;
   return `${prefix}-${identifier || "documento"}.${suffix}`;
 }
 

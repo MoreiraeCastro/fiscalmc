@@ -30,5 +30,5 @@ export async function GET(_request: Request, context: { params: Promise<{ id: st
     logEvent("warn", "RECEIVED_DANFSE_FAILED", { organizationId: empresa.id, code: "XML_FORA_DO_LEIAUTE" });
     return NextResponse.json({ error: "Não foi possível montar o DANFS-e desta nota. Baixe o XML." }, { status: 422 });
   }
-  return new NextResponse(new Uint8Array(await gerarDanfsePdf(modelo)), { headers: { "Content-Type": "application/pdf", "Content-Disposition": `attachment; filename="${nome}.pdf"`, "Cache-Control": "private, no-store" } });
+  return new NextResponse(new Uint8Array(await gerarDanfsePdf(modelo)), { headers: { "Content-Type": "application/pdf", "Content-Disposition": `attachment; filename="${nota.role === "PRESTADOR" ? `NFSE ${nota.nfse_number ?? nota.access_key}` : nome}.pdf"`, "Cache-Control": "private, no-store" } });
 }

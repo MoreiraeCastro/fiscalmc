@@ -29,7 +29,7 @@ export async function pdfDaNotaEmitida(nota: NotaEmitida): Promise<{ body: Uint8
 
   const { data: substituta } = await createAdminClient().from("invoices").select("id").eq("organization_id", nota.organization_id).eq("substitutes_invoice_id", nota.id).eq("status", "ISSUED").maybeSingle();
   const modelo = montarDanfse(Buffer.from(conteudo).toString("utf8"), { cancelada: nota.status === "CANCELLED", substituida: Boolean(substituta) });
-  const nome = `danfse-${(nota.nfse_number ?? nota.id).replace(/[^a-zA-Z0-9_-]/g, "")}.pdf`;
+  const nome = `NFSE ${(nota.nfse_number ?? nota.id).replace(/[^a-zA-Z0-9_-]/g, "")}.pdf`;
   if (modelo) return { body: new Uint8Array(await gerarDanfsePdf(modelo)), filename: nome };
   // XML fora do leiaute nacional (não deveria acontecer): ainda entrega o resumo antigo em vez de nada.
   logEvent("warn", "DANFSE_MODEL_FAILED", { invoiceId: nota.id });

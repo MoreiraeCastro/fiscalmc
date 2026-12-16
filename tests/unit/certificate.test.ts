@@ -35,6 +35,21 @@ describe("A1 certificate validation",()=>{
     const keys=forge.pki.rsa.generateKeyPair(1024);const certificate=forge.pki.createCertificate();certificate.publicKey=keys.publicKey;certificate.serialNumber="02";certificate.validity.notBefore=validInput.validFrom;certificate.validity.notAfter=validInput.validUntil;certificate.setSubject([{name:"commonName",value:`Empresa de teste:${validInput.taxId}`}]);certificate.setIssuer([{name:"commonName",value:"Emissor de teste"}]);certificate.sign(keys.privateKey,forge.md.sha256.create());const p12=Buffer.from(forge.asn1.toDer(forge.pkcs12.toPkcs12Asn1(keys.privateKey,certificate,validInput.password)).getBytes(),"binary");
     expect(validateA1(p12,validInput.password,now).metadata?.ownerTaxId).toBe(validInput.taxId);
   });
+  it("usa o CNPJ do titular no subjectAltName e ignora o CNPJ da AR no OU",()=>{
+    const A=forge.asn1;const keys=forge.pki.rsa.generateKeyPair(1024);const certificate=forge.pki.createCertificate();certificate.publicKey=keys.publicKey;certificate.serialNumber="03";certificate.validity.notBefore=validInput.validFrom;certificate.validity.notAfter=validInput.validUntil;
+    certificate.setSubject([{name:"commonName",value:"EMPRESA SEM CNPJ NO CN LTDA"},{shortName:"OU",value:"09280442000103"},{shortName:"OU",value:"Certificado PJ A1"}]);certificate.setIssuer([{name:"commonName",value:"AC de teste"}]);
+    const other=(oid:string,value:string)=>A.create(A.Class.CONTEXT_SPECIFIC,0,true,[A.create(A.Class.UNIVERSAL,A.Type.OID,false,A.oidToDer(oid).getBytes()),A.create(A.Class.CONTEXT_SPECIFIC,0,true,[A.create(A.Class.UNIVERSAL,A.Type.OCTETSTRING,false,value)])]);
+    const san=A.toDer(A.create(A.Class.UNIVERSAL,A.Type.SEQUENCE,true,[other("2.16.76.1.3.4","01011980123456789010000000000000000000000000"),other("2.16.76.1.3.3",validInput.taxId)])).getBytes();
+    certificate.setExtensions([{id:"2.5.29.17",value:san}]);certificate.sign(keys.privateKey,forge.md.sha256.create());
+    const p12=Buffer.from(forge.asn1.toDer(forge.pkcs12.toPkcs12Asn1(keys.privateKey,certificate,validInput.password)).getBytes(),"binary");
+    expect(validateA1(p12,validInput.password,now).metadata?.ownerTaxId).toBe(validInput.taxId);
+  });
+  it("sem CNPJ do titular, não usa o CNPJ da AR que está no OU",()=>{
+    const keys=forge.pki.rsa.generateKeyPair(1024);const certificate=forge.pki.createCertificate();certificate.publicKey=keys.publicKey;certificate.serialNumber="04";certificate.validity.notBefore=validInput.validFrom;certificate.validity.notAfter=validInput.validUntil;
+    certificate.setSubject([{name:"commonName",value:"EMPRESA SEM CNPJ NO CN LTDA"},{shortName:"OU",value:"09280442000103"}]);certificate.setIssuer([{name:"commonName",value:"AC de teste"}]);certificate.sign(keys.privateKey,forge.md.sha256.create());
+    const p12=Buffer.from(forge.asn1.toDer(forge.pkcs12.toPkcs12Asn1(keys.privateKey,certificate,validInput.password)).getBytes(),"binary");
+    expect(validateA1(p12,validInput.password,now).metadata?.ownerTaxId).toBeUndefined();
+  });
   it("rejeita senha incorreta e conteúdo que não é PKCS#12",()=>{
     const p12=testP12(validInput);
     expect(validateA1(p12,"outra-senha",now).status).toBe("INVALID_PASSWORD");

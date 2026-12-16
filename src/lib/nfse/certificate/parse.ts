@@ -8,7 +8,28 @@ export type CertificateValidation={status:CertificateStatus;metadata?:Certificat
 
 function attributeText(attributes:forge.pki.CertificateField[]){return attributes.map(item=>`${item.shortName??item.name??item.type}=${item.value}`).join(", ");}
 function normalizedTaxId(value:unknown){const normalized=String(value??"").replace(/\D/g,"");return normalized.length===14?normalized:undefined;}
-function extractOwnerTaxId(attributes:forge.pki.CertificateField[]){
+/** CNPJ do titular no subjectAltName (ICP-Brasil, otherName 2.16.76.1.3.3), o lugar oficial dele no certificado PJ. */
+function sanTaxId(cert:forge.pki.Certificate){
+  const ext=(cert.extensions as {id?:string;value?:string}[]).find(item=>item.id==="2.5.29.17");
+  if(!ext?.value)return undefined;
+  try{
+    const seq=forge.asn1.fromDer(ext.value);
+    for(const name of (seq.value as forge.asn1.Asn1[])){
+      if(name.tagClass!==forge.asn1.Class.CONTEXT_SPECIFIC||name.type!==0)continue;
+      const [oid,wrapped]=name.value as forge.asn1.Asn1[];
+      if(!oid||forge.asn1.derToOid(oid.value as string)!=="2.16.76.1.3.3")continue;
+      let inner:forge.asn1.Asn1|undefined=wrapped;
+      while(inner&&Array.isArray(inner.value))inner=(inner.value as forge.asn1.Asn1[])[0];
+      const taxId=normalizedTaxId(inner?.value);
+      if(taxId)return taxId;
+    }
+  }catch{/* extensão fora do padrão: segue para o subject */}
+  return undefined;
+}
+function extractOwnerTaxId(cert:forge.pki.Certificate){
+  const fromSan=sanTaxId(cert);
+  if(fromSan)return fromSan;
+  const attributes=cert.subject.attributes;
   for(const attribute of attributes){
     const identifier=`${attribute.name??""} ${attribute.shortName??""} ${attribute.type??""}`.toLowerCase();
     if(identifier.includes("serialnumber")||identifier.includes("2.5.4.5")||identifier.includes("cnpj")){
@@ -24,13 +45,21 @@ function extractOwnerTaxId(attributes:forge.pki.CertificateField[]){
     const match=identifier.includes("commonname")?String(attribute.value??"").match(/(?:^|:)(\d{14})$/):null;
     if(match)return match[1];
   }
-  const candidates=[...new Set(attributes.map(attribute=>normalizedTaxId(attribute.value)).filter((value):value is string=>Boolean(value)))];
+  // Os OU trazem o CNPJ da Autoridade de Registro (ex.: JUCERJA), nunca o do titular: ficam fora.
+  const candidates=[...new Set(attributes.filter(attribute=>!/^(ou|organizationalunitname)$/i.test(String(attribute.shortName??attribute.name??"")))
+    .map(attribute=>normalizedTaxId(attribute.value)).filter((value):value is string=>Boolean(value)))];
   if(candidates.length===1)return candidates[0];
   return undefined;
 }
+/** O certificado do titular dentro do .pfx (alguns trazem a cadeia junto e a AC pode vir primeiro). */
+function leafCert(p12:forge.pkcs12.Pkcs12Pfx){
+  const certs=(p12.getBags({bagType:forge.pki.oids.certBag})[forge.pki.oids.certBag]??[]).map(bag=>bag.cert).filter((cert):cert is forge.pki.Certificate=>Boolean(cert));
+  const isCa=(cert:forge.pki.Certificate)=>Boolean((cert.getExtension("basicConstraints") as {cA?:boolean}|null)?.cA);
+  return certs.find(cert=>!isCa(cert))??certs[0];
+}
 function metadataFor(cert:forge.pki.Certificate):CertificateMetadata{
   const der=forge.asn1.toDer(forge.pki.certificateToAsn1(cert)).getBytes();
-  const ownerTaxId=extractOwnerTaxId(cert.subject.attributes);
+  const ownerTaxId=extractOwnerTaxId(cert);
   return {
     subject:attributeText(cert.subject.attributes),issuer:attributeText(cert.issuer.attributes),serial:cert.serialNumber,
     validFrom:cert.validity.notBefore.toISOString(),validUntil:cert.validity.notAfter.toISOString(),
@@ -43,9 +72,8 @@ function readP12(buffer:Buffer,password:string){
   return forge.pkcs12.pkcs12FromAsn1(asn1,false,password);
 }
 function materialFromP12(p12:forge.pkcs12.Pkcs12Pfx,metadata:CertificateMetadata):CertificateMaterial{
-  const certBag=p12.getBags({bagType:forge.pki.oids.certBag})[forge.pki.oids.certBag]??[];
   const keyBag=(p12.getBags({bagType:forge.pki.oids.pkcs8ShroudedKeyBag})[forge.pki.oids.pkcs8ShroudedKeyBag]??p12.getBags({bagType:forge.pki.oids.keyBag})[forge.pki.oids.keyBag]??[])[0];
-  const cert=certBag[0]?.cert;
+  const cert=leafCert(p12);
   if(!cert||!keyBag?.key)throw new Error("PKCS12_MATERIAL_INCOMPLETE");
   return{cert:forge.pki.certificateToPem(cert),key:forge.pki.privateKeyToPem(keyBag.key),metadata};
 }
@@ -53,7 +81,7 @@ function materialFromP12(p12:forge.pkcs12.Pkcs12Pfx,metadata:CertificateMetadata
 export function validateA1(buffer:Buffer,password:string,now=new Date()):CertificateValidation {
   try {
     const p12=readP12(buffer,password);
-    const cert=p12.getBags({bagType:forge.pki.oids.certBag})[forge.pki.oids.certBag]?.[0]?.cert;
+    const cert=leafCert(p12);
     if(!cert)return {status:"INVALID_FILE"};
     const metadata=metadataFor(cert);
     if(cert.validity.notBefore>now)return {status:"NOT_YET_VALID",metadata};

@@ -38,11 +38,15 @@ export function abrirA1(buffer: Buffer, senhas: string[]): A1Aberto | "ILEGIVEL"
   return null;
 }
 
-/** CNPJ do titular, ou o CPF do e-CPF (fim do CN "NOME:CPF"). */
+/** CNPJ do titular, ou o CPF do e-CPF. */
 export function documentoDoA1(meta: CertificateMetadata) {
-  if (meta.ownerTaxId) return meta.ownerTaxId;
-  const m = meta.subject.match(/:(\d{11})(?:,|$)/);
-  return m ? m[1] : null;
+  return meta.ownerTaxId ?? meta.ownerCpf ?? null;
+}
+
+/** Pessoa (e-CPF) não tem código de empresa: no controle ela entra como PF-001, PF-002... */
+export function proximoCodigoPessoa(codigos: (string | null)[]) {
+  const maior = Math.max(0, ...codigos.map((c) => Number(c?.match(/^PF-(\d+)$/)?.[1] ?? 0)));
+  return `PF-${String(maior + 1).padStart(3, "0")}`;
 }
 
 function clienteDoControle(): SupabaseClient | null {
@@ -159,11 +163,14 @@ async function noControle(a: A1Aberto, documento: string, codigo: string | null,
   if (!controle) return "FALHA: controle de certificados não configurado";
   let { data: emp } = await controle.from("companies").select("id,code").eq("document", documento).maybeSingle();
   if (!emp) {
-    const cod = (codigo ?? (await codigoDaBase(documento)))?.replace(/^0+/, "") || null;
+    // No e-CPF o código do nome do arquivo é da empresa, não da pessoa: vale só o da base (cliente pessoa física) ou o próximo PF.
+    const pessoa = documento.length === 11;
+    const daBase = pessoa || !codigo ? await codigoDaBase(documento) : codigo;
+    const cod = daBase?.replace(/^0+/, "") || (pessoa ? proximoCodigoPessoa(((await controle.from("companies").select("code").like("code", "PF-%")).data ?? []).map((c) => c.code as string)) : null);
     if (!cod) return "empresa não está no controle e não tem código na base";
     const { data: mesmoCodigo } = await controle.from("companies").select("id").eq("code", cod).maybeSingle();
     if (mesmoCodigo) return `código ${cod} já é de outro documento`;
-    if (!gravar) return "empresa nova + vencimento";
+    if (!gravar) return pessoa ? "pessoa nova + vencimento" : "empresa nova + vencimento";
     const ins = await controle.from("companies").insert({ code: cod, document: documento, document_type: documento.length === 14 ? "cnpj" : "cpf", corporate_name: certificateHolderName(a.meta.subject) || documento, origin: "import" }).select("id,code").single();
     if (ins.error) return "FALHA: não deu para criar a empresa no controle";
     emp = ins.data;

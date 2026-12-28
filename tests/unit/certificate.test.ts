@@ -4,6 +4,7 @@ import { describe,expect,it } from "vitest";
 import { loadA1Material,validateA1 } from "@/lib/nfse/certificate/parse";
 import { CERTIFICATE_EXPIRING_SOON_DAYS,classifyCertificate,getCertificateReadiness } from "@/lib/nfse/certificate/status";
 import { certificateHolderName } from "@/lib/nfse/certificate/presentation";
+import { documentoDoA1,proximoCodigoPessoa } from "@/lib/certificates/office-import";
 import { buildFiscalDocument } from "@/lib/nfse/issuance/domain";
 import { mapToDpsModel } from "@/lib/nfse/dps/model";
 import { buildDpsXml } from "@/lib/nfse/dps/xml";
@@ -49,6 +50,25 @@ describe("A1 certificate validation",()=>{
     certificate.setSubject([{name:"commonName",value:"EMPRESA SEM CNPJ NO CN LTDA"},{shortName:"OU",value:"09280442000103"}]);certificate.setIssuer([{name:"commonName",value:"AC de teste"}]);certificate.sign(keys.privateKey,forge.md.sha256.create());
     const p12=Buffer.from(forge.asn1.toDer(forge.pkcs12.toPkcs12Asn1(keys.privateKey,certificate,validInput.password)).getBytes(),"binary");
     expect(validateA1(p12,validInput.password,now).metadata?.ownerTaxId).toBeUndefined();
+  });
+  it("e-CPF: CPF do titular pelo subjectAltName, sem confundir com o CNPJ da AR nem mandar para o emissor",()=>{
+    const A=forge.asn1;const keys=forge.pki.rsa.generateKeyPair(1024);const certificate=forge.pki.createCertificate();certificate.publicKey=keys.publicKey;certificate.serialNumber="05";certificate.validity.notBefore=validInput.validFrom;certificate.validity.notAfter=validInput.validUntil;
+    certificate.setSubject([{name:"commonName",value:"FULANO DE TAL"},{shortName:"OU",value:"09280442000103"},{shortName:"OU",value:"RFB e-CPF A1"}]);certificate.setIssuer([{name:"commonName",value:"AC de teste"}]);
+    const other=(oid:string,value:string)=>A.create(A.Class.CONTEXT_SPECIFIC,0,true,[A.create(A.Class.UNIVERSAL,A.Type.OID,false,A.oidToDer(oid).getBytes()),A.create(A.Class.CONTEXT_SPECIFIC,0,true,[A.create(A.Class.UNIVERSAL,A.Type.PRINTABLESTRING,false,value)])]);
+    certificate.setExtensions([{id:"2.5.29.17",value:A.toDer(A.create(A.Class.UNIVERSAL,A.Type.SEQUENCE,true,[other("2.16.76.1.3.1","010119801114447773500000000000000000000000000")])).getBytes()}]);certificate.sign(keys.privateKey,forge.md.sha256.create());
+    const p12=Buffer.from(forge.asn1.toDer(forge.pkcs12.toPkcs12Asn1(keys.privateKey,certificate,validInput.password)).getBytes(),"binary");
+    const meta=validateA1(p12,validInput.password,now).metadata!;
+    expect(meta.ownerTaxId).toBeUndefined();expect(meta.ownerCpf).toBe("11144477735");expect(documentoDoA1(meta)).toBe("11144477735");
+  });
+  it("e-CPF sem subjectAltName: CPF no fim do CN, e o nome sai sem ele",()=>{
+    const keys=forge.pki.rsa.generateKeyPair(1024);const certificate=forge.pki.createCertificate();certificate.publicKey=keys.publicKey;certificate.serialNumber="06";certificate.validity.notBefore=validInput.validFrom;certificate.validity.notAfter=validInput.validUntil;
+    certificate.setSubject([{name:"commonName",value:"FULANO DE TAL:11144477735"}]);certificate.setIssuer([{name:"commonName",value:"AC de teste"}]);certificate.sign(keys.privateKey,forge.md.sha256.create());
+    const p12=Buffer.from(forge.asn1.toDer(forge.pkcs12.toPkcs12Asn1(keys.privateKey,certificate,validInput.password)).getBytes(),"binary");
+    const meta=validateA1(p12,validInput.password,now).metadata!;
+    expect(documentoDoA1(meta)).toBe("11144477735");expect(certificateHolderName(meta.subject)).toBe("FULANO DE TAL");
+  });
+  it("numera as pessoas do controle em sequência, sem reaproveitar código de empresa",()=>{
+    expect(proximoCodigoPessoa([])).toBe("PF-001");expect(proximoCodigoPessoa(["PF-009","PF-002",null,"1204"])).toBe("PF-010");
   });
   it("rejeita senha incorreta e conteúdo que não é PKCS#12",()=>{
     const p12=testP12(validInput);

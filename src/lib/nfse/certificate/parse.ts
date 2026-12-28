@@ -3,13 +3,13 @@ import forge from "node-forge";
 import type { CertificateMaterial } from "./provider";
 
 export type CertificateStatus="VALID"|"INVALID_PASSWORD"|"NOT_YET_VALID"|"EXPIRED"|"INVALID_FILE";
-export type CertificateMetadata={subject:string;issuer:string;serial:string;validFrom:string;validUntil:string;ownerTaxId?:string;fingerprintSha256:string};
+export type CertificateMetadata={subject:string;issuer:string;serial:string;validFrom:string;validUntil:string;ownerTaxId?:string;/** CPF do titular, só no e-CPF. */ownerCpf?:string;fingerprintSha256:string};
 export type CertificateValidation={status:CertificateStatus;metadata?:CertificateMetadata};
 
 function attributeText(attributes:forge.pki.CertificateField[]){return attributes.map(item=>`${item.shortName??item.name??item.type}=${item.value}`).join(", ");}
 function normalizedTaxId(value:unknown){const normalized=String(value??"").replace(/\D/g,"");return normalized.length===14?normalized:undefined;}
-/** CNPJ do titular no subjectAltName (ICP-Brasil, otherName 2.16.76.1.3.3), o lugar oficial dele no certificado PJ. */
-function sanTaxId(cert:forge.pki.Certificate){
+/** Um otherName do subjectAltName (ICP-Brasil): 2.16.76.1.3.3 é o CNPJ do titular PJ; 2.16.76.1.3.1, os dados do titular PF. */
+function sanOtherName(cert:forge.pki.Certificate,wanted:string){
   const ext=(cert.extensions as {id?:string;value?:string}[]).find(item=>item.id==="2.5.29.17");
   if(!ext?.value)return undefined;
   try{
@@ -17,17 +17,23 @@ function sanTaxId(cert:forge.pki.Certificate){
     for(const name of (seq.value as forge.asn1.Asn1[])){
       if(name.tagClass!==forge.asn1.Class.CONTEXT_SPECIFIC||name.type!==0)continue;
       const [oid,wrapped]=name.value as forge.asn1.Asn1[];
-      if(!oid||forge.asn1.derToOid(oid.value as string)!=="2.16.76.1.3.3")continue;
+      if(!oid||forge.asn1.derToOid(oid.value as string)!==wanted)continue;
       let inner:forge.asn1.Asn1|undefined=wrapped;
       while(inner&&Array.isArray(inner.value))inner=(inner.value as forge.asn1.Asn1[])[0];
-      const taxId=normalizedTaxId(inner?.value);
-      if(taxId)return taxId;
+      if(typeof inner?.value==="string")return inner.value;
     }
   }catch{/* extensão fora do padrão: segue para o subject */}
   return undefined;
 }
+/** CPF do titular do e-CPF: no otherName 2.16.76.1.3.1 vêm o nascimento (8 dígitos) e o CPF (11); sem ele, o fim do CN "NOME:CPF". */
+function extractOwnerCpf(cert:forge.pki.Certificate){
+  const fromSan=sanOtherName(cert,"2.16.76.1.3.1")?.match(/^\d{8}(\d{11})/)?.[1];
+  if(fromSan&&!/^0+$/.test(fromSan))return fromSan;
+  const commonName=cert.subject.attributes.find(attribute=>attribute.name==="commonName")?.value;
+  return String(commonName??"").match(/:(\d{11})$/)?.[1];
+}
 function extractOwnerTaxId(cert:forge.pki.Certificate){
-  const fromSan=sanTaxId(cert);
+  const fromSan=normalizedTaxId(sanOtherName(cert,"2.16.76.1.3.3"));
   if(fromSan)return fromSan;
   const attributes=cert.subject.attributes;
   for(const attribute of attributes){
@@ -45,6 +51,8 @@ function extractOwnerTaxId(cert:forge.pki.Certificate){
     const match=identifier.includes("commonname")?String(attribute.value??"").match(/(?:^|:)(\d{14})$/):null;
     if(match)return match[1];
   }
+  // Pessoa física: nenhum CNPJ que apareça no certificado é do titular.
+  if(extractOwnerCpf(cert))return undefined;
   // Os OU trazem o CNPJ da Autoridade de Registro (ex.: JUCERJA), nunca o do titular: ficam fora.
   const candidates=[...new Set(attributes.filter(attribute=>!/^(ou|organizationalunitname)$/i.test(String(attribute.shortName??attribute.name??"")))
     .map(attribute=>normalizedTaxId(attribute.value)).filter((value):value is string=>Boolean(value)))];
@@ -60,11 +68,13 @@ function leafCert(p12:forge.pkcs12.Pkcs12Pfx){
 function metadataFor(cert:forge.pki.Certificate):CertificateMetadata{
   const der=forge.asn1.toDer(forge.pki.certificateToAsn1(cert)).getBytes();
   const ownerTaxId=extractOwnerTaxId(cert);
+  const ownerCpf=ownerTaxId?undefined:extractOwnerCpf(cert);
   return {
     subject:attributeText(cert.subject.attributes),issuer:attributeText(cert.issuer.attributes),serial:cert.serialNumber,
     validFrom:cert.validity.notBefore.toISOString(),validUntil:cert.validity.notAfter.toISOString(),
     fingerprintSha256:createHash("sha256").update(Buffer.from(der,"binary")).digest("hex").toUpperCase(),
     ...(ownerTaxId?{ownerTaxId}:{}),
+    ...(ownerCpf?{ownerCpf}:{}),
   };
 }
 function readP12(buffer:Buffer,password:string){

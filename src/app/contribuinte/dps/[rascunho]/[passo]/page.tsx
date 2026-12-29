@@ -9,7 +9,7 @@ import { aliquotaTexto, RevisaoEmissao } from "@/components/contribuinte/revisao
 import { exigirEmpresa } from "@/lib/contribuinte/contexto";
 import { regimeFederal, centavosParaTexto, passoLiberado, passoPorSlug, type DadosRascunho } from "@/lib/contribuinte/dps";
 import { getConfiguredNFSeEnvironment } from "@/lib/nfse/environments";
-import { IBS_CBS_OBRIGATORIO_DESDE, IBS_CBS_PADRAO } from "@/lib/nfse/ibs-cbs";
+import { ibsCbsObrigatorioDesde, IBS_CBS_PADRAO } from "@/lib/nfse/ibs-cbs";
 import { catalogoNacional, dadosEmitente, modoEmissao, previaTributacao, servicosProntos, tomadoresSalvos, type Previa } from "@/lib/contribuinte/emissao";
 import { formatarData, formatarValor, hojeBrasilia } from "@/lib/contribuinte/formato";
 import { nomeMunicipio } from "@/lib/contribuinte/municipios";
@@ -65,7 +65,7 @@ export default async function PassoPage({ params }: { params: Promise<{ rascunho
       </Cartao> : null}
       <FormPessoas rascunhoId={rascunhoId} hoje={hojeBrasilia()} tomadores={tomadores}
       inicial={{ competencia: dados.competencia ?? hojeBrasilia(), tomador: dados.tomador ?? null, semTomador: Boolean(dados.semTomador), informarIbsCbs: Boolean(dados.informarIbsCbs), intermediario: dados.intermediario ?? null }}
-      ibsCbsObrigatorioDesde={IBS_CBS_OBRIGATORIO_DESDE[getConfiguredNFSeEnvironment()]}
+      ibsCbsObrigatorioDesde={ibsCbsObrigatorioDesde(getConfiguredNFSeEnvironment(), emitente.simples)}
       emitente={{ ...emitente, municipio: nomeMunicipio(emitente.municipio) }} /></>;
   }
 

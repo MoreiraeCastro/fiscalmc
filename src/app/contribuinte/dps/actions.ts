@@ -161,8 +161,8 @@ async function resolverPessoas(contexto: Contexto, formData: FormData): Promise<
     if (validado.ok) intermediario = validado.valor; else Object.assign(erros, validado.erros);
   }
   if (Object.keys(erros).length || !pessoas.ok || (!tomador && !semTomador)) return { ok: false, estado: { erros } };
-  // IBS/CBS: escolha do usuário, mas obrigatório a partir da competência exigida pelo ambiente.
-  const informarIbsCbs = texto(formData, "ibsCbs") === "SIM" || ibsCbsObrigatorio(getConfiguredNFSeEnvironment(), pessoas.valor.competencia);
+  // IBS/CBS: escolha do usuário, mas obrigatório a partir da competência exigida pelo ambiente e pelo regime da empresa.
+  const informarIbsCbs = texto(formData, "ibsCbs") === "SIM" || ibsCbsObrigatorio(getConfiguredNFSeEnvironment(), pessoas.valor.competencia, (await dadosEmitente(empresa.id)).simples);
   return { ok: true, dados: { competencia: pessoas.valor.competencia, tomador: tomador ?? undefined, semTomador, intermediario, informarIbsCbs } };
 }
 

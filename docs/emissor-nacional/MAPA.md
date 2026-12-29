@@ -123,7 +123,7 @@ Percorrido com dados de teste (tomador = CNPJ público do Banco do Brasil, R$ 10
   para o próximo passo, as informações… serão salvas e listadas aqui".
 - **Passo 1:**
   - A **Data de Competência** vem antes da pergunta do IBS/CBS; depois de preenchida, aparece um aviso azul: IBS/CBS é
-    **permitido** com competência a partir de 01/12/2025 e **obrigatório** a partir de 01/01/2027.
+    **permitido** com competência a partir de 01/12/2025 e **obrigatório** a partir de 01/01/2027. (Nosso emissor: Simples e MEI a partir de 01/03/2027, Ato Conjunto RFB/CGIBS nº 27/2026.)
   - Ao marcar **Prestador**, o portal **preenche sozinho** Município (do cadastro do estabelecimento), CNPJ, Razão Social e
     Opção no Simples Nacional (somente leitura), e aparece **Regime de Apuração dos Tributos no SN*** com 3 opções:
     1 = federais e municipal pelo SN · 2 = federais pelo SN e ISSQN pela NFS-e · 3 = federais e municipal pela NFS-e.

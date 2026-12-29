@@ -1,5 +1,21 @@
 import { describe,expect,it } from "vitest";
-import { emptyFiscalConfiguration,getFiscalConfigurationReadiness,normalizeFiscalConfiguration } from "@/lib/nfse/fiscal-configuration";
+import { buildAutomaticFiscalConfiguration,emptyFiscalConfiguration,getFiscalConfigurationReadiness,normalizeFiscalConfiguration,optanteSimples } from "@/lib/nfse/fiscal-configuration";
+
+describe("optante pelo Simples",()=>{
+  const automatico=(simples:boolean,mei:boolean)=>{const p=buildAutomaticFiscalConfiguration({simples,mei});return optanteSimples({tax_regime:p.taxRegime,dps_configuration:p.dpsConfiguration});};
+  it("ME/EPP e MEI são Simples; quem não optou, não",()=>{
+    expect(automatico(true,false)).toBe(true);
+    expect(automatico(false,true)).toBe(true);
+    expect(automatico(false,false)).toBe(false);
+  });
+  it("vale o que vai na nota; sem ele, o regime do cadastro",()=>{
+    expect(optanteSimples({tax_regime:"SIMPLES_NACIONAL",dps_configuration:{technical:{regime:{simpleNational:"1"}}}})).toBe(false);
+    expect(optanteSimples({tax_regime:"LUCRO_PRESUMIDO",dps_configuration:{regime:{simpleNational:"3"}}})).toBe(true);
+    expect(optanteSimples({tax_regime:"SIMPLES_NACIONAL",dps_configuration:null})).toBe(true);
+    expect(optanteSimples({tax_regime:"LUCRO_REAL",dps_configuration:{}})).toBe(false);
+    expect(optanteSimples(null)).toBe(false);
+  });
+});
 
 describe("fiscal configuration readiness",()=>{
   it("mantém dados desconhecidos em revisão pendente",()=>{

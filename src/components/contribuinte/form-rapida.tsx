@@ -178,6 +178,7 @@ export function FormRapida({ regime = null, rascunhoId, hoje, ibsCbsObrigatorioD
           <fieldset className="pc-opcoes pc-campo meia">
             <legend>Informar IBS/CBS?</legend>
             <label><input type="checkbox" name="ibsCbs" value="SIM" checked={informarIbsCbs || ibsCbsObrigatorio} disabled={ibsCbsObrigatorio} onChange={(e) => setInformarIbsCbs(e.target.checked)} /> {ibsCbsObrigatorio ? "Sim (obrigatório para esta competência)" : "Sim"}</label>
+            {regime === "simples" && !ibsCbsObrigatorio ? <small>Só marque se a empresa optou por pagar IBS/CBS fora do Simples.</small> : null}
           </fieldset>
         </div>
         {informarIbsCbs || ibsCbsObrigatorio ? <CamposIbsCbs inicial={inicial.ibsCbs} erros={erros} prefixo="ibs_" /> : null}

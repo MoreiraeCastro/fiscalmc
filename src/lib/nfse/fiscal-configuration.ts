@@ -92,6 +92,18 @@ export function isFiscalProfileAccepted(status:FiscalConfigurationStatus,require
   return status==="REVIEWED"||(status==="AUTOMATIC"&&!requireOfficeReview);
 }
 
+type RegimeTecnico={simpleNational?:string;simpleAssessment?:string;special?:string};
+export function regimeDaConfiguracao(config:unknown):RegimeTecnico{
+  const raiz=(config??{}) as {regime?:RegimeTecnico;technical?:{regime?:RegimeTecnico}};
+  return raiz.technical?.regime??raiz.regime??{};
+}
+
+/** Simples ou MEI: vale o que vai na nota (opSimpNac); sem ele, o regime do cadastro. */
+export function optanteSimples(perfil:{tax_regime?:string|null;dps_configuration?:unknown}|null|undefined){
+  const {simpleNational}=regimeDaConfiguracao(perfil?.dps_configuration);
+  return simpleNational?simpleNational!=="1":perfil?.tax_regime==="SIMPLES_NACIONAL";
+}
+
 export type CnpjTaxStatus={simples:boolean;mei:boolean};
 
 /**

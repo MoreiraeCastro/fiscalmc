@@ -11,7 +11,7 @@ import type { CnpjLookupCustomer } from "@/lib/nfse/cnpj-lookup";
 import { Cartao } from "./portal-shell";
 import { Campo, FaixaValidacao, Leitura, Rodape } from "./campos";
 
-export type EmitenteResumo = { razaoSocial: string; cnpj: string; municipio: string; inscricaoMunicipal: string | null; opcaoSimples: string; apuracaoSimples: string | null; email: string | null; telefone: string | null; endereco: string };
+export type EmitenteResumo = { razaoSocial: string; cnpj: string; municipio: string; inscricaoMunicipal: string | null; opcaoSimples: string; simples: boolean; apuracaoSimples: string | null; email: string | null; telefone: string | null; endereco: string };
 
 type Inicial = { competencia: string; tomador: { clienteId: string; documento: string | null; nome: string; exterior?: boolean } | null; semTomador: boolean; informarIbsCbs: boolean; intermediario: IntermediarioRascunho | null };
 type Onde = "BRASIL" | "EXTERIOR" | "NAO_INFORMADO";
@@ -94,7 +94,7 @@ export function FormPessoas({ rascunhoId, inicial, emitente, tomadores, hoje, ib
       </div>
       {competencia ? <div className="pc-aviso">{ibsCbsObrigatorio
         ? <>Para esta competência as informações de <strong>IBS/CBS</strong> (reforma tributária) são <strong>obrigatórias</strong>: você vai informá-las no passo Serviço.</>
-        : <>O IBS/CBS (reforma tributária) é <strong>permitido</strong> para competências a partir de 01/12/2025 e <strong>obrigatório</strong> a partir de {ibsCbsObrigatorioDesde.split("-").reverse().join("/")}.</>}</div> : null}
+        : <>O IBS/CBS (reforma tributária) é <strong>permitido</strong> para competências a partir de 01/12/2025 e <strong>obrigatório</strong> a partir de {ibsCbsObrigatorioDesde.split("-").reverse().join("/")}{emitente.simples ? " para o Simples. Se a empresa optou por pagar IBS/CBS fora do Simples, marque Sim" : ""}.</>}</div> : null}
     </Cartao>
 
     <Cartao titulo="Emitente da NFS-e">

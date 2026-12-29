@@ -9,7 +9,7 @@ import { catalogoNacional, dadosEmitente, modoEmissao, servicosProntos, tomadore
 import { hojeBrasilia } from "@/lib/contribuinte/formato";
 import { carregarRascunho } from "@/lib/contribuinte/rascunhos";
 import { getConfiguredNFSeEnvironment } from "@/lib/nfse/environments";
-import { IBS_CBS_OBRIGATORIO_DESDE, IBS_CBS_PADRAO } from "@/lib/nfse/ibs-cbs";
+import { ibsCbsObrigatorioDesde, IBS_CBS_PADRAO } from "@/lib/nfse/ibs-cbs";
 
 export const metadata = { title: "Emissão rápida" };
 
@@ -69,7 +69,7 @@ export default async function EmissaoRapidaPage({ searchParams }: { searchParams
   };
   return <>{cabecalho}
     {!servicos.length && modo.exigeRevisao ? <Aviso tipo="alerta">Nenhum serviço liberado pelo escritório.</Aviso> : null}
-    <FormRapida rascunhoId={rascunho?.id ?? null} hoje={hoje} regime={regimeFederal(emitente.simples, emitente.regimeTributario)} ibsCbsObrigatorioDesde={IBS_CBS_OBRIGATORIO_DESDE[getConfiguredNFSeEnvironment()]} tomadores={tomadores} inicial={inicial}
+    <FormRapida rascunhoId={rascunho?.id ?? null} hoje={hoje} regime={regimeFederal(emitente.simples, emitente.regimeTributario)} ibsCbsObrigatorioDesde={ibsCbsObrigatorioDesde(getConfiguredNFSeEnvironment(), emitente.simples)} tomadores={tomadores} inicial={inicial}
       servicos={servicos.map((item) => ({ id: item.id, nome: item.nome, codigo: item.codigo, descricaoCodigo: item.descricaoCodigo, descricaoPadrao: item.descricaoPadrao }))}
       nacional={modo.exigeRevisao ? null : { catalogo, usados: servicos.map((item) => ({ id: item.id, codigoNacionalId: item.codigoNacionalId, codigoMunicipal: item.codigoMunicipal, nbs: item.nbs, automatico: item.automatico })) }} />
   </>;

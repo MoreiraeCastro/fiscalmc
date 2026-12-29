@@ -4,7 +4,7 @@ import { relationOne } from "@/lib/presentation/relations";
 import { getServiceReadiness } from "@/lib/nfse/service-readiness";
 import { resolveFiscalConfiguration } from "@/lib/nfse/fiscal-rule-resolver";
 import { getConfiguredNFSeEnvironment } from "@/lib/nfse/environments";
-import { getFiscalConfigurationReadiness, isFiscalProfileAccepted } from "@/lib/nfse/fiscal-configuration";
+import { getFiscalConfigurationReadiness, isFiscalProfileAccepted, optanteSimples, regimeDaConfiguracao } from "@/lib/nfse/fiscal-configuration";
 import { isAdnAutomaticService, isSelfSufficientService } from "@/lib/services/automatic-service";
 import { ensureAutomaticTaxProfile } from "@/lib/organizations/automatic-tax-profile";
 import type { DadosRascunho } from "./dps";
@@ -21,12 +21,6 @@ const REGIME_ESPECIAL: Record<string, string> = { "0": "Nenhum", "1": "Ato Coope
 
 export function ambienteEmissao() {
   return getConfiguredNFSeEnvironment() === "PRODUCTION" ? "PRODUCAO" as const : "RESTRITA" as const;
-}
-
-type RegimeTecnico = { simpleNational?: string; simpleAssessment?: string; special?: string };
-function regimeDaConfiguracao(config: unknown): RegimeTecnico {
-  const raiz = (config ?? {}) as { regime?: RegimeTecnico; technical?: { regime?: RegimeTecnico } };
-  return raiz.technical?.regime ?? raiz.regime ?? {};
 }
 
 /** Bloco "EMITENTE DA NFS-E": o portal preenche sozinho a partir do cadastro; aqui vem do cadastro da empresa. */
@@ -49,7 +43,7 @@ export async function dadosEmitente(empresaId: string) {
     opcaoSimples: regime.simpleNational ? OPCAO_SIMPLES[regime.simpleNational] ?? regime.simpleNational : perfil?.tax_regime === "SIMPLES_NACIONAL" ? "Optante" : "Não Optante",
     apuracaoSimples: regime.simpleAssessment ? APURACAO_SIMPLES[regime.simpleAssessment] ?? null : null,
     regimeEspecial: regime.special ? REGIME_ESPECIAL[regime.special] ?? regime.special : null,
-    simples: regime.simpleNational ? regime.simpleNational !== "1" : perfil?.tax_regime === "SIMPLES_NACIONAL",
+    simples: optanteSimples(perfil),
     /** SIMPLES_NACIONAL, LUCRO_PRESUMIDO ou LUCRO_REAL: decide o bloco de PIS/COFINS da emissão. */
     regimeTributario: (perfil?.tax_regime as string | null | undefined) ?? null,
   };

@@ -12,7 +12,7 @@ import { createClient } from "@/lib/supabase/server";
 import { resolveFiscalConfiguration } from "@/lib/nfse/fiscal-rule-resolver";
 import { SafeFiscalError } from "@/lib/nfse/errors";
 import { getServiceReadiness } from "@/lib/nfse/service-readiness";
-import { getFiscalConfigurationReadiness,isFiscalProfileAccepted } from "@/lib/nfse/fiscal-configuration";
+import { getFiscalConfigurationReadiness,optanteSimples,isFiscalProfileAccepted } from "@/lib/nfse/fiscal-configuration";
 import { isAdnAutomaticService } from "@/lib/services/automatic-service";
 import { getCertificateReadiness } from "@/lib/nfse/certificate/status";
 import { getOrganizationReadiness } from "@/lib/organizations/readiness";
@@ -156,7 +156,7 @@ export async function POST(request:Request){
     const organizationReadiness=getOrganizationReadiness({registration:{municipalRegistration:organization.municipal_registration,street:organization.street,addressNumber:organization.address_number,neighborhood:organization.neighborhood,state:organization.state},fiscal:{ready:fiscalAccepted,message:""},services:{ready:serviceReadiness.ready,message:""},certificate:{ready:certificateReadiness.ready,message:""},clientAccess:{ready:clientAccessReady,message:""}});
     const nationalEnvironment=process.env.NFSE_PROVIDER==="national"?assertNationalEmissionReady({registrationReady:organizationReadiness.items.find(x=>x.key==="registration")?.ready??false,fiscalReady:fiscalAccepted,serviceReady:serviceReadiness.ready,certificateReady:certificateReadiness.ready,clientAccessReady,organizationStatus:organization.status,emissionBlocked:organization.emission_blocked,environment:process.env.NFSE_ENV,provider:process.env.NFSE_PROVIDER,productionEnabled:process.env.ENABLE_NFSE_PRODUCTION,restrictedTransmissionEnabled:process.env.ENABLE_NFSE_RESTRICTED_TRANSMISSION}):undefined;
     const invoiceEnvironment=nationalEnvironment?.environment??"PRODUCTION_RESTRICTED";
-    if(!effective.ibsCbs&&ibsCbsObrigatorio(invoiceEnvironment,effective.serviceDate))throw new SafeFiscalError("IBS_CBS_REQUIRED","Esta competência exige as informações de IBS/CBS. Informe-as no passo Serviço.");
+    if(!effective.ibsCbs&&ibsCbsObrigatorio(invoiceEnvironment,effective.serviceDate,optanteSimples(profile)))throw new SafeFiscalError("IBS_CBS_REQUIRED","Esta competência exige as informações de IBS/CBS. Informe-as no passo Serviço.");
     // Substituição: a original tem de ser uma NFS-e gerada desta empresa, no mesmo ambiente, sem outra substituta em andamento.
     let substituted:{id:string;accessKey:string}|null=null;
     if(effective.substitution){

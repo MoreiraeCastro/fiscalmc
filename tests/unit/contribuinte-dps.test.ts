@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { regimeFederal, validarIbsCbs } from "@/lib/contribuinte/dps";
-import { ibsCbsObrigatorio } from "@/lib/nfse/ibs-cbs";
+import { ibsCbsObrigatorio, ibsCbsObrigatorioDesde } from "@/lib/nfse/ibs-cbs";
 import { aliquotaEmPontosBase, centavosParaTexto, mascaraValor, passoLiberado, passoPorSlug, previaValores, validarComercioExterior, validarComplemento, validarIntermediario, validarNovoTomador, validarPessoas, validarServico, validarTomadorExterior, validarValores, valorEmCentavos } from "@/lib/contribuinte/dps";
 import { extrasDoRascunho, rascunhoDosExtras } from "@/lib/contribuinte/extras-dps";
 
@@ -132,11 +132,19 @@ describe("campos novos da DPS no rascunho", () => {
 });
 
 describe("IBS/CBS no rascunho", () => {
-  it("obrigatório desde 10/2026 na restrita e 01/2027 em produção", () => {
-    expect(ibsCbsObrigatorio("PRODUCTION_RESTRICTED", "2026-10-01")).toBe(true);
-    expect(ibsCbsObrigatorio("PRODUCTION_RESTRICTED", "2026-09-30")).toBe(false);
-    expect(ibsCbsObrigatorio("PRODUCTION", "2026-12-31")).toBe(false);
-    expect(ibsCbsObrigatorio("PRODUCTION", "2027-01-01")).toBe(true);
+  it("restrita: obrigatório desde 10/2026 em qualquer regime", () => {
+    for (const simples of [true, false]) {
+      expect(ibsCbsObrigatorio("PRODUCTION_RESTRICTED", "2026-10-01", simples)).toBe(true);
+      expect(ibsCbsObrigatorio("PRODUCTION_RESTRICTED", "2026-09-30", simples)).toBe(false);
+    }
+  });
+  it("produção: Presumido e Real em 01/01/2027, Simples e MEI só em 01/03/2027", () => {
+    expect(ibsCbsObrigatorio("PRODUCTION", "2026-12-31", false)).toBe(false);
+    expect(ibsCbsObrigatorio("PRODUCTION", "2027-01-01", false)).toBe(true);
+    expect(ibsCbsObrigatorio("PRODUCTION", "2027-01-01", true)).toBe(false);
+    expect(ibsCbsObrigatorio("PRODUCTION", "2027-02-28", true)).toBe(false);
+    expect(ibsCbsObrigatorio("PRODUCTION", "2027-03-01", true)).toBe(true);
+    expect(ibsCbsObrigatorioDesde("PRODUCTION", true)).toBe("2027-03-01");
   });
   it("valida CST, classificação e indicador da tabela oficial", () => {
     expect(validarIbsCbs({ cst: "000", classificacao: "000.001", indicadorOperacao: "100301", consumoPessoal: "0" }, ["100301"])).toEqual({ ok: true, valor: { cst: "000", classificacao: "000001", indicadorOperacao: "100301", consumoPessoal: "0" } });
